@@ -1,0 +1,76 @@
+\section{Experimental Protocol}\label{sec:protocol}
+% Evidence map (editorial notes; not typeset):
+% Splits: experiments/par_clean_benchmark/reports/dataset_audit.json;
+% MSP60k/SUBMIT/dataset_random.pkl (30298/6002/23822, 57 attributes).
+% Completed standard runs: server_snapshots/par_clean_20261118/results/
+% {test_metrics.csv,seed_summary.csv,bootstrap.json}; do not use the older progress report.
+% Standard training: experiments/par_clean_benchmark/{train,queue,metrics,report}.py.
+% MSP60K training: experiments/par_quality_train/run.py and
+% experiments/par_quality_recovery/{run,amp}.py; scheduler from par_quality_continue/run.py.
+% Frozen evaluation: experiments/par_robustness_paper/evidence/msp60k/
+% {manifests/checkpoint_manifest.json,tables/bootstrap.json,predictions/test/}.
+% Resolution and pairing: experiments/par_resolution/core.py;
+% experiments/par_publication_report/{prepare,core,report,infer}.py.
+% Scope: experiments/par_robustness_paper/claims_evidence.md.
+% Standard-run batch fallback is a runner policy, not evidence that each run used it.
+% Preserve exploratory status; do not describe already inspected operators as unseen.
+
+\subsection{Standard PAR Benchmarks}
+
+We use PA-100K~\cite{liu2017hydraplus} and PETA~\cite{deng2014peta} to compare C3 and C3\_MS on reference inputs, and MSP60K~\cite{jin2025msp60k} to compare training policies under controlled resolution degradation. The PA-100K and PETA data are obtained from the OpenPAR distribution, with annotation order and split membership retained in dataset manifests. PA-100K uses 26 attributes and its released training, validation, and test split. PETA uses the selected 35 binary attributes and partition index 0 of the distributed annotation file. All PETA results refer to this partition. For MSP60K, we use the released random split with 57 attributes, rather than the cross-domain split. Table~\ref{tab:protocol} summarizes the sample counts and evaluation inputs.
+
+\input{tables/protocol}
+
+Reference inputs are the distributed crops before any additional test transformation. The principal results retain the original test membership. A separate sensitivity analysis excludes test images identified by the duplicate audit, leaving 10,000 PA-100K images, 7,598 PETA images, and 23,786 MSP60K images. The PETA audit identifies two test images with byte-identical counterparts in another split. These exclusions are applied at evaluation without retraining or changing checkpoint selection. This analysis addresses detected duplicates; pedestrian-identity overlap between splits is not assessed. Valid-label masks are preserved when computing metrics, and the attribute vocabulary is not harmonized across datasets.
+
+\subsection{Resolution Degradation Test on MSP60K}
+
+Each degraded view is generated independently from the decoded reference RGB crop. For an image of width $w$ and height $h$, a scale factor $s\in\{2,4,8\}$ gives the intermediate dimensions
+\begin{equation}
+  \begin{aligned}
+    w_s&=\max(1,\lfloor w/s\rfloor),\\
+    h_s&=\max(1,\lfloor h/s\rfloor).
+  \end{aligned}
+  \label{eq:resolution-dimensions}
+\end{equation}
+The crop is resized to $(w_s,h_s)$ using Pillow bicubic interpolation and then restored to $(w,h)$ with the same interpolation. The reference condition, denoted $s=1$, leaves the decoded crop unchanged. Thus, a factor of eight denotes reduction of each spatial dimension, not an eightfold reduction in pixel count. Clamping prevents zero-sized intermediate images. Transformations are not cascaded from one severity to the next, and no additional Gaussian blur, noise, or JPEG recompression is introduced by this operator.
+
+Generated views are stored losslessly and then passed through the common $448\times448$ preprocessing described in Section~\ref{sec:method}. The operator uses Pillow's bicubic resize with \texttt{reducing\_gap=None}; the frozen evaluation manifest records Pillow 12.3.0. Both checkpoints receive the same transformed image bytes. Image IDs, labels, and attribute order are checked across conditions before computing paired differences. This procedure controls the added transformation while preserving any artifacts already present in the reference crop. Blur and noise extensions are outside the primary resolution comparison.
+
+\subsection{Baselines and Training Setup}
+
+The architecture comparison trains C3 and C3\_MS separately on PA-100K and PETA using seeds 42, 43, and 44. Common parameters are initialized identically for a matched dataset--seed pair; C3 removes the multiscale tokenizer from the shared initialization. Both variants use the same pretrained backbone weights, frozen visual and text backbones, preprocessing, attribute-query decoder settings, and classification objective. The change includes the intermediate-token projection and scale embeddings described in Section~\ref{sec:method}. Its additional tokens change the computational cost, so matching training schedules does not imply matching floating-point operation counts.
+
+Training uses AdamW with learning rate $5\times10^{-5}$ and weight decay $0.05$ over 30 epochs. The schedule has a two-epoch linear warmup followed by cosine decay over the remaining 28 epochs. Gradient accumulation targets 64 images per optimizer update, with smaller final groups retained. The standard benchmark runner starts with microbatch size 16 and four accumulation steps; its memory fallback uses size 8 and eight steps for both variants of a dataset. Microbatch size matters because positive-class weights are computed within each microbatch, as defined in Eq.~\ref{eq:positive-weight}. Training uses automatic mixed precision, float32 classification loss, and gradient-norm clipping at 1.0. The learning-rate scheduler advances only when an optimizer update is performed.
+
+The MSP60K comparison uses C3\_MS under two training policies, each with seed 42, microbatch size 16, four accumulation steps, and the same 30-epoch optimizer schedule. Both policies apply horizontal flipping with probability $0.5$ and a brightness multiplier sampled uniformly from $[0.8,1.2]$. These augmentations also apply to the standard-input benchmark training. Reference training adds no resolution degradation. Resolution-augmented training independently samples $s$ uniformly from $\{1,2,4,8\}$ for each training sample and applies the operator above before model preprocessing. Each sample provides one classification view; this comparison does not add a paired-view consistency objective. Reference validation uses deterministic preprocessing without these training augmentations. Resolution sampling is the experimental factor varied between these two policies.
+
+\subsection{Metrics and Statistical Analysis}
+
+All binary decisions use $p_{ik}>0.5$. We report label-based mean accuracy (mA) and mean-instance F1, following the distinction between label-based and instance-based evaluation in PAR~\cite{wang2022survey}. Let $\mathcal{K}$ contain attributes with at least one valid test annotation, and let $P_k,N_k,TP_k,TN_k$ be positive support, negative support, true positives, and true negatives over valid annotations. The implemented mA is
+\begin{equation}
+  \mathrm{mA}=\frac{1}{2|\mathcal{K}|}
+    \sum_{k\in\mathcal{K}}\left[
+    \frac{TP_k}{\max(P_k,1)}+
+    \frac{TN_k}{\max(N_k,1)}\right].
+  \label{eq:protocol-ma}
+\end{equation}
+An absent class contributes zero through its clamped denominator; positive and negative support are retained in the per-attribute results. For each image with valid annotations, let $Y_i$ and $\hat Y_i$ be the ground-truth and predicted positive-attribute sets, restricted to those annotations. With $\mathcal{I}$ denoting these images, mean-instance F1 is
+\begin{equation}
+  F1_{\mathrm{inst}}=\frac{1}{|\mathcal{I}|}
+    \sum_{i\in\mathcal{I}}
+    \frac{2|Y_i\cap\hat Y_i|}
+    {\max(|Y_i|+|\hat Y_i|,1)}.
+  \label{eq:protocol-f1}
+\end{equation}
+This averages the F1 values of individual images, rather than taking the harmonic mean of dataset-averaged precision and recall. Empty positive sets contribute zero under this convention. Instance accuracy, where reported, is the mean intersection-over-union of these sets. Macro average precision is an additional standard-benchmark metric: average precision is computed per attribute from ranked probabilities, tied scores are grouped, and attributes without positive support are excluded from the macro average. Metric values are expressed as percentages and differences as percentage points.
+
+For PA-100K and PETA, aggregate results are the mean and sample standard deviation across the three training seeds. Paired mA differences between C3\_MS and C3 are also evaluated separately for each seed. For MSP60K, the primary resolution contrast is the mA difference between resolution-augmented and reference training at $s=8$. The equal-weight mean difference over $s=2,4,8$ is a secondary summary. A within-policy degradation drop is reference-input mA minus degraded-input mA; it is distinct from the between-policy difference.
+
+Confidence intervals use 2,000 paired bootstrap resamples of test image IDs with replacement, a bootstrap random seed of 42, and the 2.5th and 97.5th percentiles. The same resampled IDs are used for both models and, for the multi-severity summary, across all included scales. These intervals quantify image-sampling variability conditional on the fitted checkpoints. They are not identity-clustered intervals, do not replace variation across training seeds, and are pointwise rather than corrected for multiple comparisons. Training-seed variability is not estimated for MSP60K.
+
+\subsection{Checkpoint Selection}
+
+Within each run, checkpoint selection maximizes mA on the reference validation split over the 30-epoch training budget. A checkpoint is replaced only by a strictly higher validation score. Neither the classification threshold nor checkpoint selection is adjusted separately for a degraded test condition. For the MSP60K comparison, the selected reference-training and resolution-augmented checkpoints are from epochs 17 and 24, respectively. Their full SHA-256 identifiers, the dataset and prediction identifiers, and the evaluation source hashes are retained in the frozen manifest. Standard-benchmark artifacts likewise record the selected epoch and checkpoint hash for every dataset--variant--seed combination.
+
+Checkpoint selection uses reference validation scores, and the selected checkpoints are fixed for test evaluation. Because related resolution results had informed the study design, we treat the resolution analysis as exploratory. Its scope is the specified training policies and resampling operator on the released random split.

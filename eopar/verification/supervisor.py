@@ -34,7 +34,17 @@ def assemble(out):
             checks[name]='PASS' if matching and all(s=='PASS' for s in matching) else 'MISSING'
     if set(checks.values())!={'PASS'}:return False
     config=json.loads((ROOT/'eopar/configs/P3.json').read_text())
+    baseline_config=json.loads((ROOT/'eopar/configs/B1.json').read_text())
+    if not config.get('geometry_manifest') or config.get('geometry_manifest') != baseline_config.get('geometry_manifest'):
+        return False
+    from eopar.datasets.geometry import read_geometry, require_coverage
+    geometry_path=Path(config['geometry_manifest'])
+    if not geometry_path.is_absolute(): geometry_path=ROOT/geometry_path
+    geometry,records=read_geometry(geometry_path)
+    require_coverage(records)
     inputs={str(ROOT/config[k]):digest(ROOT/config[k]) for k in ('pkl_path','region_map')}
+    inputs[str(geometry_path)]=digest(geometry_path)
+    inputs.update(geometry['review_evidence'])
     lock=ROOT/'eopar/configs/pretrained_lock.json';inputs[str(lock)]=digest(lock)
     inputs.update(json.loads(lock.read_text()))
     images=out/'image_files.json'

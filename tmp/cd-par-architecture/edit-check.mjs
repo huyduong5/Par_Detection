@@ -1,0 +1,12 @@
+import {FileBlob,PresentationFile} from '@oai/artifact-tool';
+import fs from 'node:fs/promises';
+const deck=await PresentationFile.importPptx(await FileBlob.load('output/pptx/CD-PAR_Architecture.pptx'));
+const slide=deck.slides.items[0];
+const model=slide.shapes.items.find(s=>s.name==='VMamba / frozen');
+if(!model)throw Error('Missing native VMamba shape');
+model.text='VMamba\nedit check';
+model.position={...model.position,top:model.position.top+6};
+model.fill='#DAEEFF';
+const image=slide.images.items[0];
+image.replace({blob:new Uint8Array(await fs.readFile('experiments/par_publication_report/outputs/v1/cases/case_01_resolution__x4.png')),contentType:'image/png'});
+await (await PresentationFile.exportPptx(deck)).save('tmp/cd-par-architecture/edit-check.pptx');

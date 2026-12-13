@@ -71,7 +71,7 @@ def _crit(consistency_type):
         temperature_init = 0.07
         lambda_v = 0.5
         lambda_c = 0.2
-        use_visibility = True
+        use_visibility = False  # This fixture isolates consistency; no visibility targets.
         lambda_kd = 0.0
 
     Cfg.consistency_type = consistency_type

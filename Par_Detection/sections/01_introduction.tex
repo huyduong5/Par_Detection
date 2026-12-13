@@ -1,0 +1,40 @@
+\section{Introduction}\label{sec:introduction}
+% Claim-to-source working map (editorial notes; not typeset):
+% Task and applications | wang2022survey, task formulation and applications | single-crop PAR only.
+% Context/detail | wu2025hdfl, Introduction and ADFE | precedent, not proof that our tokens help.
+% Attention supervision | wu2025aar, Introduction and AAR | no localization/causality claim for CD-PAR.
+% Multiscale precedent | hussein2026hybrid, publisher abstract/Introduction | no numerical comparison.
+% Semantic queries | jin2026sequencepar, Introduction/decoder | distinguish autoregressive generation.
+% Mamba precedent | wang2024mambapar, abstract and architecture study | configuration-dependent findings.
+% FreqMamba | wu2026freqmamba, publisher abstract only | broad mechanism only; no full-text claim.
+% Degradation precedent | jin2025msp60k, Introduction/dataset | not a new degradation task or dataset.
+% Implementation | aq_visibility/model/{climp_par,multiscale,attribute_query_decoder}.py | AQ logits path.
+% Standard results | server_snapshots/par_clean_20261118/results/seed_summary.csv | three-seed means.
+% Resolution results | experiments/par_robustness_paper/EVIDENCE.md and
+% evidence/msp60k/manifests/checkpoint_manifest.json | same C3_MS, seed 42; training-policy contrast.
+% Figure placeholders are not used as evidence; Results tables contain verified values.
+
+Pedestrian attribute recognition (PAR) assigns a set of semantic labels to an image crop containing a person. In the multi-label formulation considered here, the model predicts the presence of attributes such as a hat, long sleeves, or a backpack from a single crop. These descriptions can support attribute-based person search and complement appearance representations used in person re-identification~\cite{wang2022survey}. The visual evidence available for prediction varies with the attribute and the image: clothing may occupy a substantial part of the crop, whereas an accessory may cover only a small region. Viewpoint, occlusion, and image resolution further affect this evidence~\cite{wang2022survey}. This motivates representations that can use both spatial context and information associated with individual attributes.
+
+Existing PAR methods explore this requirement through body-region representations, attention mechanisms, and combinations of contextual and detailed features~\cite{wang2022survey,wu2025hdfl}. HDFL combines global contextual features with attribute-specific representations constructed using high-order feature statistics~\cite{wu2025hdfl}. AAR addresses a related concern: supervision of the final attribute predictions does not necessarily ensure that learned attention concentrates on the relevant regions. It introduces perturbation-based regularization to supervise attention~\cite{wu2025aar}. More recently, a hybrid CNN--Transformer approach has combined multiscale features with class-specific residual attention~\cite{hussein2026hybrid}. These studies motivate attribute-specific use of spatial and contextual information. The benefit of additional feature representations nevertheless requires evaluation within the recognition architecture in which they are used.
+
+Language representations offer another way to specify which attributes a model should extract from visual features. SequencePAR embeds attribute descriptions into query tokens and uses a masked decoder to generate attributes sequentially~\cite{jin2026sequencepar}. Mamba-based PAR has also been studied with visual and image--text architectures; the reported benefits of text interaction and hybrid designs depend on the configuration~\cite{wang2024mambapar}. FreqMamba further explores frequency enhancement and Mamba-based representation learning for multimodal PAR~\cite{wu2026freqmamba}. These developments provide a basis for examining text-conditioned queries with multiscale visual tokens. In this setting, semantic conditioning specifies the attribute being queried, while the visual representation supplies the evidence used for prediction. We examine this combination through a controlled comparison of token configurations.
+
+An additional question concerns the relation between feature resolution and input information. A denser spatial token grid provides more feature locations to query, but does not by itself establish that the input retains the detail needed to distinguish an attribute. We therefore examine recognition under controlled resolution degradation alongside evaluation on reference inputs. MSP60K includes synthetic degradation through blur, occlusion, illumination changes, noise, and JPEG compression~\cite{jin2025msp60k}. Here, reference inputs denote the distributed image crops before our additional degradation, without assuming that they are free of acquisition artifacts. The question is how predictions change as spatial detail is reduced while image identities and attribute labels remain fixed, and how this behavior differs between training policies.
+
+To investigate these issues, we study CD-PAR, a PAR model with text-conditioned attribute queries and multiscale visual tokens. A VMamba visual encoder supplies the main token sequence and an intermediate feature map. The intermediate representation is pooled and projected into additional tokens, which are concatenated with the main sequence using learned scale embeddings. Attribute representations from a Mamba text encoder condition the queries, and a cross-attention decoder extracts a representation for each attribute from the visual tokens. A shared classification head maps these representations to attribute predictions. The decoder performs multi-label classification without autoregressive attribute generation. The additional token pathway can be removed to compare the two configurations while retaining the attribute-query formulation.
+
+Our evaluation separates architecture and training-policy comparisons. On PA-100K and PETA, we compare the main-token configuration, C3, with its multiscale counterpart, C3\_MS, across three seeds. The observed changes depend on the dataset and metric: the multiscale configuration has lower mean accuracy on PA-100K but higher mean-instance F1 on PETA. Separately, on the MSP60K random test split, we compare two C3\_MS checkpoints trained with and without resolution augmentation, using reference inputs and matched bicubic downsampling--upsampling at factors of two, four, and eight. In this single-seed comparison, resolution augmentation yields higher mean accuracy at each degraded level. This observation concerns the training policy within C3\_MS; it does not isolate the effect of multiscale tokens under degradation or establish performance under other acquisition conditions. The study comprises three components:
+
+\begin{itemize}
+  \item We describe and evaluate a multiscale attribute-query configuration that combines visual tokens from different encoder stages with text-conditioned queries for PAR.
+  \item We compare main-token and multiscale configurations across three training seeds on PA-100K and PETA, assessing differences in label-based and instance-based recognition.
+  \item We evaluate reference and resolution-augmented training within the same multiscale architecture on MSP60K, using matched image transformations and paired estimates of recognition differences.
+\end{itemize}
+
+\begin{figure}[pos=htbp]
+  \centering
+  \FigureSlot{Same crop: reference, \(\times 2\), \(\times 4\), \(\times 8\)}
+  \caption{Example of controlled resolution degradation.}
+  \label{fig:motivation}
+\end{figure}

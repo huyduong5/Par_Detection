@@ -93,6 +93,27 @@ def main():
             saved=out/f'{variant}_smoke_state.pth'
             torch.save(model.state_dict(),saved);model.load_state_dict(torch.load(saved,weights_only=True),strict=True)
             variants[variant]=dict(loss=float(loss.detach()),parts=parts,clean_mA=metrics['clean']['par']['mA'])
+            if variant == 'P3':
+                # Explicit synthetic assignments exercise masking only. They are
+                # not human geometry labels and cannot open a research gate.
+                ds.geometry = {}
+                masked_batch = to_device(next(iter(DataLoader(ds,batch_size=2))),device)
+                model.zero_grad(set_to_none=True)
+                (masked_loss,masked_parts),masked_output = forward_loss(model,crit,masked_batch,c,amp=False)
+                masked_loss.backward()
+                for key in ('L_vis','L_consist','L_obs','L_rank'): assert masked_parts[key] == 0
+                assert all(p.grad is not None and torch.count_nonzero(p.grad)==0 for p in model.observability_head.parameters())
+                names = masked_batch['imgname']
+                ds.geometry = {name: ['head','upper'] for name in names}
+                eligible_batch = to_device(next(iter(DataLoader(ds,batch_size=2))),device)
+                assert eligible_batch['geometry_verified'].all()
+                model.zero_grad(set_to_none=True)
+                (eligible_loss,_),eligible_output = forward_loss(model,crit,eligible_batch,c,amp=False)
+                eligible_loss.backward()
+                assert torch.isfinite(eligible_loss)
+                mark('geometry_masking',dict(zero_mask_parts=masked_parts,eligible_loss=float(eligible_loss.detach()),
+                     synthetic_assignments_only=True,does_not_validate_anatomy=True))
+                del masked_batch,masked_loss,masked_output,eligible_batch,eligible_loss,eligible_output
             del opt,model,crit,batch,loss,output;gc.collect();torch.cuda.empty_cache()
         mark('variants',variants);mark('gradient_audit',gradient_report)
 
@@ -129,7 +150,13 @@ def main():
         (fp_loss,_),_=forward_loss(model,crit,batch,c,False)
         fp_loss.backward();param=next(p for p in model.parameters() if p.requires_grad)
         fp_grad=param.grad.detach().clone();model.zero_grad(set_to_none=True)
-        (amp_loss,_),_=forward_loss(model,crit,batch,c,True);amp_loss.backward()
+        (amp_loss,_),_=forward_loss(model,crit,batch,c,True)
+        # Match the production trainer: raw FP16 backward can underflow before
+        # gradients reach the soft prompts, producing a misleading comparison.
+        amp_opt=torch.optim.AdamW((p for p in model.parameters() if p.requires_grad),lr=c['lr'])
+        amp_scaler=GradScaler('cuda')
+        amp_scaler.scale(amp_loss).backward()
+        amp_scaler.unscale_(amp_opt)
         error=float((fp_loss-amp_loss).abs()/fp_loss.abs().clamp_min(1e-6))
         gradient_error=float((fp_grad-param.grad).norm()/fp_grad.norm().clamp_min(1e-6))
         assert error<.02 and gradient_error<.05,(error,gradient_error)
@@ -143,9 +170,9 @@ def main():
             train_epoch(model,DataLoader(ds,batch_size=1),crit,opt,sch,scaler,cfg,device,0)
         assert sch.last_epoch==0 and torch.equal(before,param.detach())
         assert scaler.get_scale()<65536
-        mark('amp',dict(relative_loss_error=error,relative_gradient_error=gradient_error,overflow_skipped=True))
+        mark('amp',dict(relative_loss_error=error,relative_gradient_error=gradient_error,overflow_skipped=True,comparison_uses_production_gradscaler=True))
         del base,encode,param,before,actual
-        del opt,sch,scaler,fp_loss,amp_loss,fp_grad,batch;model.zero_grad(set_to_none=True)
+        del opt,sch,scaler,amp_opt,amp_scaler,fp_loss,amp_loss,fp_grad,batch;model.zero_grad(set_to_none=True)
         gc.collect();torch.cuda.empty_cache()
 
         # Repeated fixed 16-image set: production objective and real backbone.
@@ -153,21 +180,25 @@ def main():
         loader=DataLoader(small,batch_size=2,shuffle=False,num_workers=0)
         fixed_batches=list(loader)
         opt=torch.optim.AdamW((p for p in model.parameters() if p.requires_grad),lr=c['lr'])
-        losses=[];obs=[]
+        losses=[];obs=[];overfit_scaler=GradScaler('cuda');overfit_skips=0
         model.train()
         for iteration in range(160):
             b=to_device(fixed_batches[iteration % len(fixed_batches)],device)
             (loss,_),output=forward_loss(model,crit,b,c)
-            opt.zero_grad(set_to_none=True);loss.backward();torch.nn.utils.clip_grad_norm_(model.parameters(),1.);opt.step()
+            opt.zero_grad(set_to_none=True)
+            overfit_scaler.scale(loss).backward();overfit_scaler.unscale_(opt)
+            torch.nn.utils.clip_grad_norm_(model.parameters(),1.)
+            previous_scale=overfit_scaler.get_scale();overfit_scaler.step(opt);overfit_scaler.update()
+            overfit_skips+=int(overfit_scaler.get_scale()<previous_scale)
             losses.append(float(loss.detach()))
             if output['observability_logits'] is not None:obs.append(float(output['observability_logits'].sigmoid().std()))
             del loss,output,b
         assert np.mean(losses[-10:])<np.mean(losses[:10])*.8
         if obs:assert np.mean(obs[-10:])>.01
         mark('overfit',dict(initial_loss=float(np.mean(losses[:10])),final_loss=float(np.mean(losses[-10:])),
-             obs_std=float(np.mean(obs[-10:])) if obs else None,
+             obs_std=float(np.mean(obs[-10:])) if obs else None,amp_scaler_skips=overfit_skips,
              note='Fixed deterministic 16-image learnability; not scientific performance'))
-        del opt,model,crit;gc.collect();torch.cuda.empty_cache()
+        del opt,model,crit,overfit_scaler;gc.collect();torch.cuda.empty_cache()
 
         # Fresh-process production main checkpoint/resume; limited real batches.
         cfg=load_config(ROOT/f'eopar/configs/{args.variant}.json');cfg.pop('output',None)
@@ -222,7 +253,8 @@ def main():
         torch.cuda.empty_cache();torch.cuda.reset_peak_memory_stats()
         opt=torch.optim.AdamW((p for p in model.parameters() if p.requires_grad),lr=c['lr'])
         cfg=dict(c,max_train_batches=105)
-        train_epoch(model,DataLoader(train,batch_size=16,num_workers=4),crit,opt,None,GradScaler('cuda'),cfg,device,0)
+        profile_scheduler=torch.optim.lr_scheduler.LambdaLR(opt,lambda _:1.)
+        train_epoch(model,DataLoader(train,batch_size=16,num_workers=4),crit,opt,profile_scheduler,GradScaler('cuda'),cfg,device,0)
         train_peak=torch.cuda.max_memory_reserved()
         allocated_before=torch.cuda.memory_allocated()
         evaluate(model,DataLoader(val,batch_size=16,num_workers=4),device,val.attributes,limit=105,amp=c['eval_amp'])

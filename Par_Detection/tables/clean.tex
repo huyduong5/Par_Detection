@@ -1,0 +1,15 @@
+\begin{table*}[pos=tp]
+  \centering\small
+  \caption{Standard-input architecture comparison on the official PA-100K and PETA test sets. Values are mean $\pm$ sample standard deviation over training seeds 42, 43, and 44. F1 denotes mean-instance F1; AP denotes macro average precision. All metrics are percentages.}
+  \label{tab:clean}
+  \begin{tabular}{@{}lllrrr@{}}
+    \toprule
+    Dataset & Model & Seeds & mA & F1 & AP \\
+    \midrule
+    PA-100K & C3 & 3 & $75.18 \pm 0.32$ & $74.57 \pm 1.20$ & $56.48 \pm 1.12$ \\
+    PA-100K & C3\_MS & 3 & $74.45 \pm 0.59$ & $74.65 \pm 1.12$ & $55.83 \pm 0.37$ \\
+    PETA & C3 & 3 & $76.17 \pm 0.38$ & $70.27 \pm 0.78$ & $61.09 \pm 0.72$ \\
+    PETA & C3\_MS & 3 & $76.23 \pm 0.51$ & $71.52 \pm 0.54$ & $62.99 \pm 0.15$ \\
+    \bottomrule
+  \end{tabular}
+\end{table*}

@@ -25,8 +25,8 @@ def main():
 
     # Patch _my_model_8 transforms for C1 before importing train
     if args.variant == 'C1':
-        from dataset import occ_aug as aq_occ_aug
-        import dataset.clip_dataset as m8_ds
+        from aq_visibility.dataset import occ_aug as aq_occ_aug
+        import _my_model_8.dataset.clip_dataset as m8_ds
 
         def _c1_transforms(height, width):
             return aq_occ_aug.get_c1_transforms(height, width, occ_aug_prob=args.occ_aug_prob)
@@ -34,8 +34,8 @@ def main():
         m8_ds.get_clip_transforms = _c1_transforms
         print(f'[C1] Using RegionOcclusionAug p={args.occ_aug_prob}')
 
-    from config import get_kaggle_config
-    import train as m8_train
+    from _my_model_8.config import get_kaggle_config
+    import _my_model_8.train as m8_train
 
     out = args.output_dir or os.path.join(REPO, 'aq_visibility', 'output', args.variant)
     os.makedirs(out, exist_ok=True)

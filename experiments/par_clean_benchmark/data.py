@@ -82,13 +82,23 @@ def image_index(root):
 
 def prepare(dataset, annotations, root, out):
     attrs, parts = annotation(dataset,annotations)
-    *counts,num_attrs = COUNTS[dataset]
+    prepare_parts(dataset, annotations, root, out, attrs, parts, COUNTS[dataset],
+                  partition=None if dataset=='pa100k' else 0)
+
+
+def prepare_parts(dataset, annotations, root, out, attrs, parts, expected,
+                  *, partition, identities=None, provenance=None):
+    *counts,num_attrs = expected
     if len(attrs)!=num_attrs or len(set(attrs))!=len(attrs):
         raise ValueError('Attribute order/count invalid')
     by_basename = image_index(root)
     tasks = []
     seen = set()
-    for (split,(ids,labels)),count in zip(parts.items(),counts,strict=True):
+    if set(parts) != {'train', 'val', 'test'}:
+        raise ValueError('Expected train, validation and test splits')
+    people = defaultdict(set)
+    for split,count in zip(('train', 'val', 'test'),counts,strict=True):
+        ids,labels = parts[split]
         if (len(ids)!=count or labels.shape!=(count,num_attrs)
                 or not np.isin(labels,[-1,0,1,2]).all()):
             raise ValueError(f'Unexpected annotation shape or label values for {split}')
@@ -96,7 +106,14 @@ def prepare(dataset, annotations, root, out):
             if name in seen or Path(name).name!=name or len(by_basename[name])!=1:
                 raise ValueError(f'Missing, ambiguous or repeated image: {name}')
             seen.add(name)
+            if identities is not None:
+                person = identities.get(name)
+                if not person:
+                    raise ValueError(f'Missing identity for {name}')
+                people[person].add(split)
             tasks.append((split,name,by_basename[name][0],label))
+    if any(len(splits)>1 for splits in people.values()):
+        raise ValueError('Identity overlap across the published splits')
 
     def inspect(item):
         split,name,path,label = item
@@ -106,8 +123,11 @@ def prepare(dataset, annotations, root, out):
         with Image.open(io.BytesIO(data)) as image:
             image.convert('RGB').load()
         valid = np.isin(label,[0,1])
-        return dict(split=split,id=name,path=str(path.relative_to(root)),label=np.where(valid,label,0).astype(int).tolist(),
-                    valid=valid.astype(int).tolist(),sha256=hashlib.sha256(data).hexdigest())
+        row = dict(split=split,id=name,path=str(path.relative_to(root)),label=np.where(valid,label,0).astype(int).tolist(),
+                   valid=valid.astype(int).tolist(),sha256=hashlib.sha256(data).hexdigest())
+        if identities is not None:
+            row['identity'] = identities[name]
+        return row
 
     with ThreadPoolExecutor(max_workers=8) as executor:
         rows = list(executor.map(inspect,tasks))
@@ -125,7 +145,9 @@ def prepare(dataset, annotations, root, out):
     atomic_json(out/'manifest.json',dict(dataset=dataset,attributes=attrs,
         counts=dict(Counter(r['split'] for r in rows)),image_root=str(root.resolve()),
         annotation_sha256=sha(annotations),annotation=str(annotations.resolve()),
-        partition=None if dataset=='pa100k' else 0,support=support,
+        partition=partition,support=support,
+        **({'provenance': provenance, 'identity_count': len(people) if identities is not None else None}
+           if provenance is not None else {}),
         cross_split_duplicate_hashes=sum(len(s)>1 for s in overlap.values()),test_dedup_exclusions=excluded,rows=rows))
     print(dataset,dict(Counter(r['split'] for r in rows)),len(excluded),sha(out/'manifest.json'),flush=True)
 

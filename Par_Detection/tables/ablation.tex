@@ -1,0 +1,17 @@
+\begin{table*}[pos=tp]
+  \centering\small
+  \caption{Seed-wise architecture contrasts on reference inputs: C3\_MS minus C3 in mA percentage points. Pointwise 95\% intervals use 2,000 paired image-bootstrap resamples for each fitted checkpoint pair. They do not quantify training-seed uncertainty.}
+  \label{tab:ablation}
+  \begin{tabular}{@{}llrr@{}}
+    \toprule
+    Dataset & Training seed & $\Delta$ mA (pp) & 95\% interval (pp) \\
+    \midrule
+    PA-100K & 42 & $-0.80$ & $[-1.35, -0.26]$ \\
+    PA-100K & 43 & $+0.15$ & $[-0.28, +0.56]$ \\
+    PA-100K & 44 & $-1.54$ & $[-2.07, -1.00]$ \\
+    PETA & 42 & $+0.20$ & $[-0.14, +0.53]$ \\
+    PETA & 43 & $+0.05$ & $[-0.35, +0.44]$ \\
+    PETA & 44 & $-0.08$ & $[-0.46, +0.30]$ \\
+    \bottomrule
+  \end{tabular}
+\end{table*}

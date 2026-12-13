@@ -1,0 +1,24 @@
+
+\usepackage{fvextra}
+\usepackage{xurl}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{microtype}
+\definecolor{PARnavy}{HTML}{123654}
+\definecolor{PARblue}{HTML}{147EAE}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily PAR / EOPAR: Kiến trúc và hàm mất mát}
+\fancyhead[R]{\small 03/11/2026}
+\fancyfoot[C]{\small\thepage}
+\setlength{\headheight}{15pt}
+\setlength{\emergencystretch}{3em}
+\setlength{\parskip}{5pt}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\titleformat{\section}{\Large\sffamily\bfseries\color{PARnavy}}{}{0em}{}
+\titleformat{\subsection}{\large\sffamily\bfseries\color{PARnavy}}{}{0em}{}
+\titleformat{\subsubsection}{\normalsize\sffamily\bfseries\color{PARnavy}}{}{0em}{}
+\DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\},fontsize=\footnotesize}
+\DefineVerbatimEnvironment{verbatim}{Verbatim}{breaklines,breakanywhere,fontsize=\footnotesize}
+\AtBeginDocument{\hypersetup{colorlinks=true,urlcolor=PARblue,linkcolor=PARnavy,pdftitle={Kiến trúc và hàm mất mát PAR / EOPAR}}}

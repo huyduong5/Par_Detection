@@ -1,0 +1,68 @@
+\section{Results}\label{sec:results}
+% Evidence map (editorial notes; not typeset):
+% Standard: server_snapshots/par_clean_20261118/results/
+% {seed_summary.csv,test_metrics.csv,bootstrap.json} (completed snapshot).
+% MSP60K: experiments/par_robustness_paper/evidence/msp60k/
+% tables/{summary.csv,bootstrap.json,attribute_groups.csv,per_attribute.csv,performance.csv};
+% predictions/test/{clean,mixed}/{clean,x2,x4,x8}.npz.
+% Cases: cases/case_predictions.csv, checked against predictions/validation/.
+% Timing definition: experiments/par_publication_report/infer.py::predict.
+% Figures remain placeholders and are not used as evidence.
+
+\subsection{Standard PAR Results}
+
+Table~\ref{tab:clean} compares C3 and C3\_MS under the matched training protocol. On PA-100K, C3\_MS has lower mean mA than C3, with values of 74.45\% and 75.18\%, respectively, while mean-instance F1 changes from 74.57\% to 74.65\%. Macro average precision also decreases, from 56.48\% to 55.83\%. On PETA, mA changes little, from 76.17\% to 76.23\%, whereas F1 increases from 70.27\% to 71.52\% and macro average precision from 61.09\% to 62.99\%. Thus, the effect of this configuration depends on the dataset and metric; the results do not support a consistent recognition improvement from adding intermediate-scale tokens.
+
+\input{tables/clean}
+
+The distinction between label-based and instance-based measures is relevant here: mA balances positive and negative recognition for each attribute, whereas instance F1 summarizes predicted attribute sets for individual images~\cite{wang2022survey}. On PETA, the observed gains concern instance F1 and ranked predictions, with little change in mA. Earlier approaches such as HDFL and SSPNet provide precedents for combining information across regions or scales~\cite{wu2025hdfl,shen2024sspnet}; the present comparison evaluates one attribute-query configuration within that broader design direction. It is not a reproduced comparison with those methods. Removing the two PETA test images flagged by the duplicate audit changes each aggregate metric in Table~\ref{tab:clean} by less than 0.01 percentage points. PA-100K membership is unchanged by this audit.
+
+\subsection{Resolution Degradation Results}
+
+Table~\ref{tab:msp60k} reports the MSP60K training-policy comparison. For reference training, mA decreases from 78.43\% on reference inputs to 60.02\% at $s=8$, a drop of 18.41 percentage points. Mean-instance F1 decreases from 79.81\% to 59.47\%. Resolution augmentation gives 78.67\% mA on reference inputs and 74.80\% at $s=8$, corresponding to a within-policy drop of 3.87 percentage points. Its F1 at $s=8$ is 75.02\%. These results compare the selected checkpoints from two training policies within the same C3\_MS architecture.
+
+\input{tables/msp60k}
+
+The between-policy mA differences increase from 5.50 percentage points at $s=2$ to 10.62 at $s=4$ and 14.78 at $s=8$. The paired image-bootstrap 95\% interval for the $s=8$ difference is $[14.44,15.13]$ percentage points; the equal-weight mean difference over the three degraded conditions is 10.30 points, with interval $[9.81,10.76]$. These intervals describe image-sampling variability for the selected checkpoint pair, not variability across training runs. On reference inputs, augmentation changes mA by $+0.24$ points and F1 by $-0.03$ points. The augmented checkpoint also has slightly higher mA at $s=2$ than at $s=1$, giving the negative drop retained in the table. The magnitude of this reversal is small relative to the differences between policies on degraded inputs.
+
+After duplicate exclusions, the $s=8$ between-policy mA difference is 14.79 points, compared with 14.78 on the official test set. The between-policy difference is similar under this sensitivity check. Augmentation-based corruption studies provide context for examining the role of training transformations~\cite{hendrycks2020augmix,saikia2021rohl}, but the present result concerns a single resampling operator whose severity levels are represented during training. It does not demonstrate transfer to unseen corruption families or natural camera degradation. Likewise, the MSP60K random-split evaluation should not be interpreted as the dataset's cross-domain evaluation~\cite{jin2025msp60k}.
+
+\begin{figure*}[pos=tp]
+  \centering
+  \FigureSlot{MSP60K performance by resolution scale}
+  \caption{Reserved plot of the resolution results reported in Table~\ref{tab:msp60k}; figure pending.}
+  \label{fig:robustness}
+\end{figure*}
+
+\subsection{Ablation Study}
+
+Table~\ref{tab:ablation} examines the architecture contrast separately for each training seed. On PA-100K, C3\_MS has lower mA for seeds 42 and 44; both corresponding image-bootstrap intervals lie below zero. Seed 43 gives a positive difference of 0.15 points with an interval spanning zero. On PETA, all three mA intervals span zero, with point estimates ranging from $-0.08$ to $+0.20$ points. The direction of the mA difference varies across seeds, consistent with the absence of a uniform benefit in the aggregate comparison. The intervals are pointwise and should not be interpreted as a multiple-comparison-adjusted test or a population-level estimate over training seeds.
+
+\input{tables/ablation}
+
+This ablation changes the intermediate-token projection, scale embeddings, and available visual tokens together. It does not identify their individual effects. Separately, the MSP60K experiment changes resolution sampling during training while retaining C3\_MS. Because these two comparisons do not form a crossed architecture-by-degradation experiment on one dataset, they cannot establish that multiscale tokens cause the reduced degradation drop.
+
+\subsection{Attribute-Level and Qualitative Analysis}
+
+Table~\ref{tab:attribute-groups} disaggregates MSP60K mA using the fixed attribute-name groups. Under reference training, the reference-to-$s=8$ drops are 19.95 points for eyewear, 21.64 for footwear, and 22.17 for accessories. The corresponding drops under resolution augmentation are 1.74, 2.87, and 4.08 points. For the remaining 43 attributes, mA also decreases under reference training, from 78.09\% to 60.79\% mA, compared with 78.56\% to 74.56\% under augmentation. Decreases occur in all four groups.
+
+\input{tables/attribute_groups}
+
+These are descriptive group averages, not measurements of an attribute's spatial extent or visual observability. In particular, eyewear contains only one attribute, and the remaining-attribute group includes one attribute with fewer than 25 examples in its minority class. Such support differences limit interpretation of group rankings. The results are compatible with a loss of useful visual information under resampling, but neither the group assignment nor recognition accuracy establishes which image regions the model uses.
+
+Selected validation examples illustrate both directions of the policy difference. For the recorded example \texttt{case\_01\_resolution}, the number of correct binary decisions at $s=8$ increases from 37 to 50 out of 57 attributes under augmentation. For \texttt{case\_04\_resolution}, it decreases from 50 to 42. These counts include both positive and negative labels and are not per-image mA. The examples were selected for inspection and do not estimate how frequently either outcome occurs. The paired predictions illustrate individual regressions alongside the aggregate improvement.
+
+\begin{figure*}[pos=tp]
+  \centering
+  \FigureSlot{Paired success and failure cases}
+  \caption{Reserved qualitative panel for selected validation examples; figure pending.}
+  \label{fig:qualitative}
+\end{figure*}
+
+\subsection{Efficiency}
+
+Table~\ref{tab:efficiency} reports inference measurements for the two C3\_MS checkpoints on reference inputs. Both models contain 201.47 million registered parameters, of which 23.40 million are trainable. This count includes retained modules whose outputs do not feed the attribute-query classification head; it is not a count of parameters exclusively on the active prediction path. Median forward times are 356.75 and 352.56\,ms per full batch of 16, with I/O-inclusive throughput of 43.85 and 44.10 images/s. Peak allocated memory is 4.04\,GiB in both runs; peak reserved memory is 4.19\,GiB.
+
+\input{tables/efficiency}
+
+Forward timing uses CUDA events and excludes the first two batches and incomplete batches, whereas throughput includes the full inference pass and data loading. The two policies have the same inference architecture, and these measurements are from individual evaluation runs without repeated timing trials. Their small timing difference does not support a computational advantage for either policy. A matched C3 profile is unavailable, so the measurements characterize the evaluated C3\_MS implementation without quantifying the incremental cost of multiscale tokens.

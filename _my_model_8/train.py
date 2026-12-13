@@ -25,10 +25,10 @@ ROOT_DIR = os.path.dirname(PROJECT_DIR)
 sys.path.insert(0, ROOT_DIR)
 sys.path.insert(0, PROJECT_DIR)
 
-from config import CLIMPConfig, get_kaggle_config
-from model import CLIMPPAR
-from losses import CLIMPPARLoss
-from dataset.clip_dataset import PARDataset, get_clip_transforms
+from _my_model_8.config import CLIMPConfig, get_kaggle_config
+from _my_model_8.model import CLIMPPAR
+from _my_model_8.losses import CLIMPPARLoss
+from _my_model_8.dataset.clip_dataset import PARDataset, get_clip_transforms
 
 
 # ============================================================================

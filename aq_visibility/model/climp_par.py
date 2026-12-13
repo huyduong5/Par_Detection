@@ -152,6 +152,15 @@ class CLIMPPAR(nn.Module):
 
         self._freeze_backbones()
 
+    def train(self, mode=True):
+        super().train(mode)
+        for encoder in (self.vision_encoder, self.text_encoder):
+            if not any(p.requires_grad for p in encoder.backbone.parameters()):
+                encoder.backbone.eval()
+        if self.background_encoder is not None:
+            self.background_encoder.backbone.eval()
+        return self
+
     def _freeze_backbones(self):
         # Start frozen if delayed unfreeze; else follow unfreeze_vision flag.
         after = int(getattr(self.config, 'unfreeze_vision_after_epoch', 0))

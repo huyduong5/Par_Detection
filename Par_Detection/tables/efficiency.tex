@@ -1,0 +1,13 @@
+\begin{table*}[pos=tp]
+  \centering\small
+  \caption{C3\_MS inference on MSP60K reference inputs using an RTX 4090, batch size 16, and CUDA FP16 autocast. Forward times are per full batch, excluding the first two batches. Throughput includes data loading and prediction collection; memory is peak allocated GPU memory. Both rows have 201.47 million registered parameters, including 23.40 million trainable parameters.}
+  \label{tab:efficiency}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Training policy & Median (ms/batch) & 95th percentile (ms/batch) & Images/s & Memory (GiB) \\
+    \midrule
+    Reference training & 356.75 & 377.99 & 43.85 & 4.04 \\
+    Resolution augmentation & 352.56 & 373.77 & 44.10 & 4.04 \\
+    \bottomrule
+  \end{tabular}
+\end{table*}

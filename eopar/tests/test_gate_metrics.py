@@ -36,15 +36,15 @@ class TestGateAndMetrics(unittest.TestCase):
     def test_gate_missing_gpu_check_or_stale_source(self):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'gate.json'; source={'runtime.py':'hash'}; env={'python':'test'}
-            config=ROOT/'eopar/configs/B1.json'
+            config=ROOT/'eopar/configs/B0.json'
             report=dict(state='PASS',authorization='pilot_only',release_root=str(ROOT.resolve()),
-                source_hashes=source,environment=env,config_hashes={'B1':digest(config)},
+                source_hashes=source,environment=env,config_hashes={'B0':digest(config)},
                 cpu='PASS',data='PASS',gpu_checks={key:'PASS' for key in REQUIRED_GPU},input_hashes={str(config):digest(config)})
             with patch('eopar.verification.gate.source_hashes',return_value=source),patch('eopar.verification.gate.environment_identity',return_value=env):
-                path.write_text(json.dumps(report)); validate_gate(path,'B1',config)
+                path.write_text(json.dumps(report)); validate_gate(path,'B0',config)
                 for field,value in [('source_hashes',{}),('environment',{}),('state','FAIL'),('gpu_checks',{}),('config_hashes',{})]:
                     path.write_text(json.dumps(dict(report,**{field:value})))
-                    with self.assertRaises(ValueError): validate_gate(path,'B1',config)
+                    with self.assertRaises(ValueError): validate_gate(path,'B0',config)
 
     def test_metrics_batch_partition_invariance_roundtrip(self):
         torch.manual_seed(1); model=Model()

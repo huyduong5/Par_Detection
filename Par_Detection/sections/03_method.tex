@@ -1,0 +1,161 @@
+\section{Method}\label{sec:method}
+% Implementation map (editorial notes; not typeset):
+% Prediction path: eopar/models/backbone.py, inherited encoder forwards in
+% aq_visibility/model/{vision_encoder,text_encoder}.py, and
+% aq_visibility/model/{multiscale,attribute_query_decoder}.py.
+% Classification controls: experiments/par_clean_benchmark/train.py
+% (MaskedClassification, build_model) and experiments/par_quality_train/run.py
+% (model_and_loss, classification_loss), with par_quality_recovery/amp.py.
+% Do not infer active losses from the C3/C3_MS preset alone: these controls
+% disable visibility supervision and freeze the unused visibility head.
+% The legacy Cross-Mamba outputs do not feed AQ logits; adapter freezes that block.
+% Text LayerNorm shift and projection bias cancel in the attribute difference;
+% eopar/models/adapter.py freezes those biases in the classification controls.
+% Preprocessing: eopar/datasets/interventions.py::encode. Resolution operator:
+% experiments/par_resolution/core.py::degraded, applied before preprocessing.
+
+\subsection{Problem Formulation}
+
+Let $\mathcal{D}=\{(x_i,\mathbf{y}_i,\mathbf{m}_i)\}_{i=1}^{N}$ denote a PAR dataset with $K$ predefined attributes. Here, $x_i$ is a person crop, $y_{ik}\in\{0,1\}$ is the label of attribute $k$, and $m_{ik}\in\{0,1\}$ indicates whether that label is valid. Invalid labels are excluded from the objective; for fully annotated samples, $\mathbf{m}_i=\mathbf{1}$. Attribute names form an ordered list $\mathcal{A}=(a_1,\ldots,a_K)$ shared by training and inference. The model produces logits and marginal attribute probabilities,
+\begin{equation}
+  \mathbf{z}_i=f_\theta(x_i;\mathcal{A}),\qquad
+  p_{ik}=\sigma(z_{ik}),
+  \label{eq:attribute-probability}
+\end{equation}
+where $\sigma$ is the sigmoid function. The task is multi-label classification: predictions are not constrained to sum to one, and ground-truth attributes are not supplied as decoder inputs. We describe the classification configuration used for both the standard-input architecture comparison and the MSP60K training-policy comparison.
+
+\subsection{CD-PAR Architecture}
+
+CD-PAR uses a VMamba visual encoder~\cite{liu2024vmamba}, a Mamba text encoder~\cite{gu2023mamba}, and a cross-attention decoder. The visual encoder supplies a main token sequence and, in the multiscale configuration, an intermediate feature map. Text representations first condition the main visual tokens and then initialize attribute queries. The decoder reads the resulting visual sequence and produces one representation per attribute. All token and query representations use a common dimension $d=768$.
+
+Let $F^{\mathrm{last}}(x)$ denote the final spatial feature map of the visual encoder. The main sequence is constructed as
+\begin{equation}
+  \begin{aligned}
+    S_v&=\operatorname{flat}(\operatorname{Pool}_{8\times4}
+      (F^{\mathrm{last}}(x))),\\
+    V&=\Pi_v(\operatorname{LN}_v(S_v)),
+  \end{aligned}
+  \label{eq:main-tokens}
+\end{equation}
+where $\operatorname{Pool}$ is adaptive average pooling, $\operatorname{flat}$ converts spatial locations into rows, $\operatorname{LN}$ is layer normalization over channels, and $\Pi_v$ is a learned affine projection. Thus, $V\in\mathbb{R}^{32\times d}$. Pooling defines the token grid used by the decoder.
+
+For text conditioning, let $E(a_k)$ be the token embeddings of attribute name $a_k$. The shared prefix $P$ consists of 32 fixed zero embeddings followed by 16 learned prompt embeddings. This corresponds to the configuration without image-derived domain tokens. Let $g_t$ denote the Mamba text encoder followed by last-nonpadding-token pooling, layer normalization, and an affine projection to dimension $d$. The attribute representation is
+\begin{equation}
+  \begin{aligned}
+    t_k&=g_t([P;E(a_k)])-g_t(P),\\
+    T&=[t_1;\ldots;t_K]\in\mathbb{R}^{K\times d}.
+  \end{aligned}
+  \label{eq:text-conditioning}
+\end{equation}
+The semicolon denotes concatenation along the sequence dimension. The difference between the attribute-conditioned and prefix-only representations defines the text-conditioning vector. With the shared prefix and fixed attribute vocabulary, $T$ does not depend on the input image.
+
+We write a pre-normalized cross-attention block as $\mathcal{C}(A,B)$, where rows of $A$ provide queries and rows of $B$ provide keys and values. For each head,
+\begin{equation}
+  \begin{aligned}
+    Q&=\operatorname{LN}_q(A)W_Q,\\
+    K_B&=\operatorname{LN}_{kv}(B)W_K,\\
+    V_B&=\operatorname{LN}_{kv}(B)W_V,\\
+    O&=\operatorname{softmax}\!\left(QK_B^\top/\sqrt{d_h}\right)V_B.
+  \end{aligned}
+  \label{eq:cross-attention}
+\end{equation}
+Affine biases are omitted from the notation, and softmax is applied over memory positions for each query. Head outputs are concatenated and projected to form $\operatorname{MHA}(A,B)$. The residual updates are
+\begin{equation}
+  \begin{aligned}
+    R&=A+\operatorname{MHA}(A,B),\\
+    \mathcal{C}(A,B)&=R+\operatorname{FFN}(\operatorname{LN}_f(R)).
+  \end{aligned}
+  \label{eq:attention-block}
+\end{equation}
+The block uses eight heads, $d_h=d/8$, and a two-layer feed-forward network with hidden dimension $4d$ and GELU activation. Dropout with probability $0.1$ is applied to attention weights and feed-forward outputs during training. The main visual tokens are conditioned as $\bar V=\mathcal{C}_v(V,T)$. This block has its own parameters, separate from the attribute-query decoder.
+
+\begin{figure*}[pos=tp]
+  \centering
+  \FigureSlot{CD-PAR architecture overview}
+  \caption{CD-PAR architecture and information flow.}
+  \label{fig:architecture}
+\end{figure*}
+
+\subsection{Multiscale Visual Tokens and Attribute Queries}
+
+The multiscale pathway reads the output $F^{\mathrm{int}}(x)$ of the second VMamba stage, including that stage's downsampling operation. It uses a separate normalization and projection to construct
+\begin{equation}
+  \begin{aligned}
+    S_u&=\operatorname{flat}(\operatorname{Pool}_{16\times8}
+      (F^{\mathrm{int}}(x))),\\
+    U&=\Pi_u(\operatorname{LN}_u(S_u)).
+  \end{aligned}
+  \label{eq:additional-tokens}
+\end{equation}
+Here, $U\in\mathbb{R}^{128\times d}$. The memory sequence supplied to the decoder is
+\begin{equation}
+  M=\begin{cases}
+    \bar V, & \text{C3},\\
+    [\bar V+e_m;\ U+e_f], & \text{C3\_MS},
+  \end{cases}
+  \label{eq:decoder-memory}
+\end{equation}
+where $e_m,e_f\in\mathbb{R}^{d}$ are learned scale embeddings broadcast over their respective token sequences. C3\_MS therefore supplies 160 tokens, compared with 32 in C3. Only the main sequence undergoes the visual-to-text conditioning block before concatenation; the intermediate tokens enter the attribute decoder through the multiscale pathway. The intermediate tokens have a denser pooled grid than the main tokens.
+
+Let $Q_{\mathrm{learn}}\in\mathbb{R}^{K\times d}$ contain learned attribute-query embeddings. Text conditioning is added with unit weight, and two decoder blocks update the queries:
+\begin{equation}
+  \begin{aligned}
+    Q^{(0)}&=Q_{\mathrm{learn}}+T,\\
+    Q^{(\ell)}&=\mathcal{C}_{\ell}(Q^{(\ell-1)},M),\quad \ell=1,2.
+  \end{aligned}
+  \label{eq:attribute-queries}
+\end{equation}
+Each block has distinct parameters and reads the same memory $M$. There is no query self-attention or autoregressive mask. A shared head applies layer normalization, a $d$-dimensional affine layer, GELU, dropout, and a scalar affine output to each row:
+\begin{equation}
+  z_k=h_{\mathrm{attr}}(Q^{(2)}_k).
+  \label{eq:attribute-head}
+\end{equation}
+Attribute-specific query embeddings distinguish the outputs despite sharing the head. Equations~\ref{eq:main-tokens}--\ref{eq:attribute-head} describe the pathway that determines the reported attribute logits. The implementation retains a Cross-Mamba fusion block whose outputs do not enter the attribute head.
+
+\subsection{Training Objective}
+
+Both configurations optimize the sum of weighted binary cross-entropy and asymmetric loss (ASL)~\cite{ridnik2021asl}. Both terms use valid labels only. For a microbatch $\mathcal{B}$, define the counts and positive-class weight for attribute $k$ as
+\begin{equation}
+  \begin{aligned}
+    n_k^+&=\max\!\left(1,\sum_{i\in\mathcal{B}}m_{ik}y_{ik}\right),\\
+    n_k^-&=\max\!\left(1,\sum_{i\in\mathcal{B}}m_{ik}-n_k^+\right),\\
+    w_k&=n_k^-/n_k^+.
+  \end{aligned}
+  \label{eq:positive-weight}
+\end{equation}
+The order of clamping follows the implementation, including microbatches with no positive examples. These weights are computed from each microbatch, not from dataset-level frequencies or the accumulated optimizer batch. The per-label weighted BCE term is
+\begin{equation}
+  \ell^{\mathrm{BCE}}_{ik}=-w_k y_{ik}\log p_{ik}
+    -(1-y_{ik})\log(1-p_{ik}).
+  \label{eq:weighted-bce}
+\end{equation}
+For ASL, let $r_{ik}=\min(1,1-p_{ik}+\delta)$ be the shifted negative-class probability. We use
+\begin{equation}
+  \begin{aligned}
+    \ell^{\mathrm{ASL}}_{ik}={}&-y_{ik}(1-p_{ik})^{\gamma_+}\log p_{ik}\\
+      &-(1-y_{ik})(1-r_{ik})^{\gamma_-}\log r_{ik},
+  \end{aligned}
+  \label{eq:asymmetric-loss}
+\end{equation}
+with $\gamma_+=1$, $\gamma_-=4$, and $\delta=0.05$. The complete objective is
+\begin{equation}
+  \mathcal{L}_{\mathrm{attr}}=
+  \frac{\sum_{i\in\mathcal{B}}\sum_{k=1}^{K}
+    m_{ik}(\ell^{\mathrm{BCE}}_{ik}+\ell^{\mathrm{ASL}}_{ik})}
+  {\max(1,\sum_{i\in\mathcal{B}}\sum_{k=1}^{K}m_{ik})}.
+  \label{eq:classification-objective}
+\end{equation}
+The two terms have equal coefficients. BCE is evaluated from logits using a numerically stable implementation; ASL logarithms use a lower probability bound of $10^{-8}$. Classification loss is computed in float32. Fully observed MSP60K labels reduce this expression to an average over all image--attribute pairs.
+
+The visual and text backbones are frozen in the evaluated configurations. Training updates the prompts, normalization and projection parameters that affect the logits, attention blocks, queries, scale embeddings, and attribute head. The objective contains only the two classification losses in Eq.~\ref{eq:classification-objective}. The visibility head retained by the implementation is frozen and does not alter attribute probabilities. Reference training and resolution-augmented training use the same classification objective; their input sampling differs as specified in Section~\ref{sec:protocol}.
+
+\subsection{Single-Image Inference}
+
+At inference, each RGB crop is resized to fit within a $448\times448$ canvas while preserving its aspect ratio, without enlarging crops already within those bounds. Lanczos resampling is used when reducing the crop, followed by centered black padding and fixed channel normalization. The same preprocessing is applied to reference and degraded inputs. For resolution tests, the specified downsampling--upsampling operation is applied to the decoded crop before this preprocessing, as detailed in Section~\ref{sec:protocol}.
+
+The model is evaluated with dropout disabled. Given the fixed attribute vocabulary, the crop passes through the visual encoder, text-conditioned visual block, and attribute-query decoder. The sigmoid probabilities in Eq.~\ref{eq:attribute-probability} are converted to binary decisions using
+\begin{equation}
+  \hat y_k=\mathbf{1}[p_k>0.5].
+  \label{eq:decision-rule}
+\end{equation}
+The threshold is fixed across attributes and resolution levels. Each crop is processed independently, without test-time augmentation, prediction averaging across resolutions, or multiplication by a visibility estimate.

@@ -170,6 +170,13 @@ class CLIMPPAR(nn.Module):
         # Chỉ freeze backbone layers, giữ projection heads trainable
         self._freeze_backbones()
 
+    def train(self, mode=True):
+        super().train(mode)
+        for encoder in (self.vision_encoder, self.text_encoder):
+            if not any(p.requires_grad for p in encoder.backbone.parameters()):
+                encoder.backbone.eval()
+        return self
+
     def _freeze_backbones(self):
         """
         Đóng băng backbone layers nhưng giữ projection heads trainable.

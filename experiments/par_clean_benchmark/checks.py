@@ -11,10 +11,51 @@ from aq_visibility.losses.climpar_loss import AsymmetricLoss
 from eopar.eval.metrics import par_metrics
 from eopar.datasets.interventions import encode
 from .metrics import paired_bootstrap,scores
+from .data import prepare_parts
+from .smoke import smoke_scores, validation_candidates, validation_subset
 from .train import CleanDataset,MaskedClassification
 
 
 class Checks(unittest.TestCase):
+    def test_manifest_rejects_identity_overlap_and_malformed_assets(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ('train.png','val.png','test.png'):
+                Image.new('RGB',(4,4)).save(root/name)
+            annotation = root/'source.mat'
+            annotation.write_bytes(b'fixture')
+            parts = {s:([f'{s}.png'],np.zeros((1,1),dtype=int)) for s in ('train','val','test')}
+            with self.assertRaisesRegex(ValueError,'Identity overlap'):
+                prepare_parts('test',annotation,root,root,['a'],parts,(1,1,1,1),partition='run0',
+                              identities={f'{s}.png':'shared' for s in parts})
+            bad = dict(parts,val=(['missing.png'],np.zeros((1,1),dtype=int)))
+            with self.assertRaisesRegex(ValueError,'Missing, ambiguous or repeated image'):
+                prepare_parts('test',annotation,root,root,['a'],bad,(1,1,1,1),partition='run0')
+            bad = dict(parts,val=(['val.png'],np.zeros((1,2),dtype=int)))
+            with self.assertRaisesRegex(ValueError,'Unexpected annotation shape'):
+                prepare_parts('test',annotation,root,root,['a'],bad,(1,1,1,1),partition='run0')
+            (root/'val.png').write_bytes(b'corrupt')
+            with self.assertRaises(OSError):
+                prepare_parts('test',annotation,root,root,['a'],parts,(1,1,1,1),partition='run0')
+
+    def test_smoke_subset_excludes_cross_split_duplicates_and_covers_labels(self):
+        rows = [dict(id='a',split='train',sha256='x',label=[0],valid=[1]),
+                dict(id='b',split='val',sha256='x',label=[0],valid=[1]),
+                dict(id='c',split='val',sha256='y',label=[1],valid=[1]),
+                dict(id='d',split='val',sha256='z',label=[0],valid=[1])]
+        eligible = validation_candidates(rows)
+        chosen = validation_subset(eligible,42,2)
+        self.assertEqual(chosen,validation_subset(eligible,42,2))
+        self.assertEqual({row['id'] for row in chosen},{'c','d'})
+
+    def test_smoke_ma_uses_only_attributes_with_both_classes(self):
+        result = smoke_scores(dict(clean=np.array([[.9,.9],[.1,.9]]),
+                                   labels=np.array([[1,1],[0,1]]),
+                                   valid=np.ones((2,2),dtype=bool)))
+        self.assertEqual(result['mA'],1.)
+        self.assertEqual(result['ma_supported_attributes'],1)
+        self.assertEqual(result['ma_total_attributes'],2)
+
     def test_complete_loss_matches_original(self):
         x = torch.tensor([[.2,-.1],[.4,1.2],[-3,.7]])
         y = torch.tensor([[1.,0.],[0.,0.],[0.,1.]])

@@ -29,12 +29,12 @@ sys.path.insert(0, REPO_ROOT)
 PROJECT_DIR = PKG_DIR
 ROOT_DIR = REPO_ROOT
 
-from config import CLIMPConfig, get_kaggle_config, get_aq_config_variant
-from model import CLIMPPAR
-from losses import CLIMPPARLoss
-from dataset.clip_dataset import PARDataset, get_clip_transforms
-from dataset.occlusion_dataset import OcclusionPairDataset, collate_occlusion_batch
-from metrics.metrics_aq import compute_metrics, visibility_metrics, consistency_gap
+from aq_visibility.config import CLIMPConfig, get_kaggle_config, get_aq_config_variant
+from aq_visibility.model import CLIMPPAR
+from aq_visibility.losses import CLIMPPARLoss
+from aq_visibility.dataset.clip_dataset import PARDataset, get_clip_transforms
+from aq_visibility.dataset.occlusion_dataset import OcclusionPairDataset, collate_occlusion_batch
+from aq_visibility.metrics.metrics_aq import compute_metrics, visibility_metrics, consistency_gap
 
 
 # ============================================================================
@@ -359,7 +359,9 @@ def main(rank=0, world_size=1, config=None):
     # ========================
     # 1. Dataset & DataLoader
     # ========================
-    train_transform, val_transform = get_clip_transforms(config.img_height, config.img_width)
+    from aq_visibility.workflow.transforms import StudyTransform
+    train_transform = StudyTransform(True, config.img_height, config.img_width, config.use_occ_aug)
+    val_transform = StudyTransform(False, config.img_height, config.img_width)
     
     domain_path = config.domain_tokens_path if config.use_domain_tokens else None
     DatasetCls = OcclusionPairDataset if config.use_occlusion_pairs else PARDataset
@@ -386,7 +388,7 @@ def main(rank=0, world_size=1, config=None):
             split='val',
             transform=val_transform,
             domain_tokens_path=domain_path,
-            occlusion_pkl_path=val_occ if os.path.exists(val_occ) else occ_train,
+            occlusion_pkl_path=val_occ,
             occ_img_dir=config.occlusion_img_dir,
         )
     else:

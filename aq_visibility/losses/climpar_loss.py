@@ -18,6 +18,10 @@ class AsymmetricLoss(nn.Module):
         self.eps = eps
 
     def forward(self, x, y):
+        # eps=1e-8 underflows in fp16: log(0) * a zero label becomes NaN.
+        # Preserve the ASL formula while computing probabilities in float32.
+        x = x.float()
+        y = y.float()
         x_sigmoid = torch.sigmoid(x)
         xs_pos = x_sigmoid
         xs_neg = 1 - x_sigmoid
@@ -102,6 +106,11 @@ class CLIMPPARLoss(nn.Module):
         consist_mask=None,
         teacher_logits=None,
     ):
+        if self.use_visibility and self.lambda_v > 0:
+            if features is None or features.get('vis_pred') is None or vis_target is None or vis_valid_mask is None:
+                raise ValueError('Enabled visibility requires predictions, targets and a valid mask')
+        if self.lambda_c > 0 and (logits_occ is None or consist_mask is None):
+            raise ValueError('Enabled consistency requires paired logits and an intact-evidence mask')
         if self.loss_type == 'bce':
             base_loss = F.binary_cross_entropy_with_logits(logits, labels)
         elif self.loss_type == 'asl':
@@ -112,7 +121,7 @@ class CLIMPPARLoss(nn.Module):
             base_loss = self.weighted_bce_loss(logits, labels)
 
         total = base_loss
-        log_parts = {'L_attr': base_loss.detach()}
+        log_parts = {'L_attr': base_loss.detach(), 'weighted_L_attr': base_loss.detach()}
 
         if features is not None and (self.alpha > 0 or self.beta > 0):
             logit_scale = torch.clamp(self.logit_scale.exp(), max=100)
@@ -135,6 +144,8 @@ class CLIMPPARLoss(nn.Module):
                 vloss = self.visibility_loss(vis_pred, vis_target, vis_valid_mask)
                 total = total + self.lambda_v * vloss
                 log_parts['L_vis'] = vloss.detach()
+                log_parts['weighted_L_vis'] = (self.lambda_v * vloss).detach()
+                log_parts['vis_count'] = vis_valid_mask.sum().detach()
 
         if self.lambda_c > 0 and logits_occ is not None and consist_mask is not None:
             # Protocol: consist_mask already marks intact evidence-region attrs.
@@ -147,6 +158,8 @@ class CLIMPPARLoss(nn.Module):
                 raise ValueError(f'Unknown consistency_type {self.consistency_type!r}')
             total = total + self.lambda_c * closs
             log_parts['L_consist'] = closs.detach()
+            log_parts['weighted_L_consist'] = (self.lambda_c * closs).detach()
+            log_parts['consist_count'] = mask.sum().detach()
 
         if self.lambda_kd > 0 and teacher_logits is not None:
             kd = self.kd_loss(logits, teacher_logits, self.kd_temperature)
@@ -181,12 +194,12 @@ class CLIMPPARLoss(nn.Module):
         mask = vis_valid_mask.float()
         if mask.sum() < 1:
             return vis_pred.sum() * 0.0
-        # BCE on probabilities is unsafe under AMP/fp16 — run in fp32.
         with torch.amp.autocast('cuda', enabled=False):
+            selected = mask.bool()
             bce = F.binary_cross_entropy(
-                vis_pred.float(), vis_target.float(), reduction='none'
+                vis_pred.float()[selected], vis_target.float()[selected], reduction='none'
             )
-        return (bce * mask.float()).sum() / mask.sum()
+        return (bce * mask[selected]).sum() / mask.sum()
 
     @staticmethod
     def consistency_loss(logits_clean, logits_occ, consist_mask):

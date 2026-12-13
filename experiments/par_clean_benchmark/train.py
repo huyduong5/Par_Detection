@@ -20,6 +20,7 @@ from eopar.train.runtime import (ROOT, atomic_save, capture_rng, digest, environ
                                  restore_rng, verify_pretrained, write_json)
 from experiments.par_quality_recovery.amp import audit_steps, train_epoch
 from .metrics import scores
+from .smoke import smoke_scores, validation_candidates, validation_subset
 
 
 class CleanDataset(Dataset):
@@ -96,7 +97,10 @@ def predict(model, loader, limit=0):
             break
         with torch.amp.autocast('cuda'):
             result = model(batch['img_clean'].cuda(),batch['domain_token'].cuda(),loader.dataset.attributes)
-        probabilities.append(result['attr_logits'].float().sigmoid().cpu().numpy())
+        logits = result['attr_logits'].float().cpu()
+        if not torch.isfinite(logits).all():
+            raise ValueError('Nonfinite validation logits')
+        probabilities.append(logits.sigmoid().numpy())
         labels.append(batch['labels'].numpy())
         ids.extend(batch['imgname'])
     y = np.concatenate(labels)
@@ -118,9 +122,13 @@ def same_resume(state, model, opt, scheduler, scaler, generator):
 
 
 def run(a):
+    if a.validation_sample and (a.action!='smoke' or a.validation_sample!=4*a.batch):
+        raise ValueError('Validation sample requires smoke mode and exactly four batches')
     out = a.output
     out.mkdir(parents=True,exist_ok=True)
     source = json.loads(a.manifest.read_text())
+    if source.get('provenance', {}).get('smoke_only') and (a.action != 'smoke' or not a.validation_sample):
+        raise ValueError('Incomplete identity audit permits only the extended diagnostic smoke')
     attrs = source['attributes']
     from experiments.par_quality_train.run import identity
     evidence = dict(dataset=source['dataset'],variant=a.variant,seed=a.seed,batch=a.batch,accumulation=64//a.batch,
@@ -147,7 +155,10 @@ def run(a):
         raise ValueError('Loaded pretrained files differ from the lock')
 
     def loader(split):
-        return DataLoader(CleanDataset(source,split,a.seed),batch_size=a.batch,shuffle=split=='train',
+        dataset = CleanDataset(source,split,a.seed)
+        if split=='val' and a.validation_sample:
+            dataset.rows = validation_subset(validation_candidates(source['rows']),a.seed,a.validation_sample)
+        return DataLoader(dataset,batch_size=a.batch,shuffle=split=='train',
                           generator=generator if split=='train' else None,num_workers=4,pin_memory=True)
 
     if a.action=='test':
@@ -211,9 +222,10 @@ def run(a):
         train_stats = train_epoch(model,criterion,train,optimizer,scheduler,scaler,
             {'grad_accum':accumulation},torch.device('cuda'),epoch,limit=2*accumulation if a.action=='smoke' else 0)
         validation = predict(model,val,limit=4 if a.action=='smoke' else 0)
-        val_stats = evaluate(validation)
-        improved = val_stats['mA']>best
-        best = max(best,val_stats['mA'])
+        val_stats = smoke_scores(validation) if a.validation_sample else evaluate(validation)
+        improved = val_stats['mA'] is not None and val_stats['mA']>best
+        if improved:
+            best = val_stats['mA']
         state = dict(model=model.state_dict(),optimizer=optimizer.state_dict(),scheduler=scheduler.state_dict(),
                      scaler=scaler.state_dict(),rng=capture_rng(generator),epoch=epoch+1,best=best,
                      improved=improved,evidence=evidence,attributes=attrs)
@@ -231,6 +243,29 @@ def run(a):
             replay = predict(model,val,limit=4)
             if not np.array_equal(validation['clean'],replay['clean']):
                 raise AssertionError('Checkpoint prediction mismatch')
+            if a.validation_sample:
+                expected_ids = [row['id'] for row in val.dataset.rows]
+                if (validation['names'].tolist()!=expected_ids
+                        or replay['names'].tolist()!=expected_ids
+                        or validation['clean'].shape!=(a.validation_sample,len(attrs))):
+                    raise AssertionError('Validation IDs or logits shape differ from the sampled manifest')
+                if train_stats['batches']!=2*accumulation or audit_steps(state)!=2:
+                    raise ValueError('Smoke requires exactly two successful optimizer updates')
+                if not all(p in optimizer.state for p in model.baseline.query_heads.attr_head.parameters()):
+                    raise ValueError('Classification head did not receive gradients')
+                from eopar.eval.artifacts import save_predictions
+                prediction_path = out/'validation.npz'
+                save_predictions(prediction_path,validation)
+                with np.load(prediction_path,allow_pickle=False) as stored:
+                    if smoke_scores(stored)!=val_stats:
+                        raise AssertionError('Saved validation metric mismatch')
+                write_json(out/'validation_ids.json',expected_ids)
+                write_json(out/'smoke_result.json',dict(state='PASS',dataset=source['dataset'],
+                    partition=source['partition'],evidence=evidence,train=train_stats,validation=val_stats,
+                    train_samples=train_stats['scales']['1'],validation_samples=len(expected_ids),
+                    checkpoint_sha256=digest(latest),prediction_sha256=digest(prediction_path),
+                    peak_reserved_bytes=peak,seconds=time.monotonic()-begin,gpu=torch.cuda.get_device_name()))
+                write_json(out/'status.json',dict(state='SMOKE_COMPLETE',completed_epochs=0))
             write_json(out/'smoke.json',dict(state='PASS',protocol={k:v for k,v in evidence.items() if k!='seed'},
                 peak_reserved_bytes=peak,epoch_estimate_seconds=train_stats['seconds']*len(train)/train_stats['batches']))
     if a.action=='train':
@@ -250,5 +285,6 @@ if __name__=='__main__':
     p.add_argument('--action',choices=('smoke','train','test'),required=True)
     p.add_argument('--seed',type=int,choices=(42,43,44),default=42)
     p.add_argument('--batch',type=int,choices=(8,16),default=16)
+    p.add_argument('--validation-sample',type=int,default=0)
     p.add_argument('--stop-after',type=int,choices=(1,30),default=30)
     run(p.parse_args())

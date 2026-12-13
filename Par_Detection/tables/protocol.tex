@@ -1,0 +1,14 @@
+\begin{table*}[pos=tp]
+  \centering\small
+  \caption{Dataset splits and evaluation inputs. Counts refer to the original split membership; duplicate-exclusion analyses are reported separately. PETA uses partition index 0 of the distributed annotations. Reference denotes the released crop before additional test degradation.}
+  \label{tab:protocol}
+  \begin{tabular}{@{}llrrrrl@{}}
+    \toprule
+    Dataset & Split & Attributes & Train & Validation & Test & Test inputs \\
+    \midrule
+    PA-100K & Released & 26 & 80,000 & 10,000 & 10,000 & Reference \\
+    PETA & Partition 0 & 35 & 9,500 & 1,900 & 7,600 & Reference \\
+    MSP60K & Random & 57 & 30,298 & 6,002 & 23,822 & Reference, $\times2$, $\times4$, $\times8$ \\
+    \bottomrule
+  \end{tabular}
+\end{table*}

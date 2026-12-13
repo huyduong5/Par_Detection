@@ -1,0 +1,40 @@
+\documentclass[a4paper,fleqn]{cas-dc}
+\usepackage[numbers,sort&compress]{natbib}
+
+% Replace these labeled placeholders with files in figures/ or tables/.
+\newcommand{\FigureSlot}[1]{%
+  \fbox{\parbox[c][26mm][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+    \centering\small\textit{#1}}}}
+
+% CAS records its footer total before deferred floats are shipped.
+% Refresh it once the last page is available.
+\makeatletter
+\AddToHook{enddocument/afterlastpage}{%
+  \immediate\write\@auxout{\string\csxdef{lastpage}{\thepage}}}
+\makeatother
+
+\begin{document}
+\input{frontmatter}
+\maketitle
+
+\input{sections/01_introduction}
+\input{sections/02_related_work}
+\input{sections/03_method}
+\input{sections/04_experimental_protocol}
+\input{sections/05_results}
+\input{sections/06_discussion}
+\input{sections/07_conclusion}
+
+\section*{Declarations}
+% Declaration of competing interest: add the confirmed disclosure.
+% Funding: add verified grant information or the applicable statement.
+% Author contributions: add the agreed CRediT roles.
+% Data and code availability: add dataset terms, repository, and artifact access.
+% Acknowledgements: add approved credits as applicable.
+
+\bibliographystyle{model1-num-names}
+\bibliography{references}
+
+\appendix
+\input{appendix/supplementary}
+\end{document}

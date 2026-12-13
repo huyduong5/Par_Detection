@@ -1,0 +1,19 @@
+\begin{table*}[pos=tp]
+  \centering\small
+  \caption{MSP60K random-split test results (23,822 images) for C3\_MS, training seed 42, with $p>0.5$. Each degraded view uses bicubic downsampling and restoration as specified in Section~\ref{sec:protocol}. Drop is reference-input mA minus degraded-input mA within the same policy, in percentage points (pp); negative values are retained.}
+  \label{tab:msp60k}
+  \begin{tabular}{@{}llrrr@{}}
+    \toprule
+    Training policy & Input & mA (\%) & Mean-instance F1 (\%) & Drop (pp) \\
+    \midrule
+    Reference training & Reference & 78.43 & 79.81 & 0.00 \\
+    Reference training & $\times 2$ & 73.24 & 74.89 & 5.19 \\
+    Reference training & $\times 4$ & 67.42 & 66.73 & 11.00 \\
+    Reference training & $\times 8$ & 60.02 & 59.47 & 18.41 \\
+    Resolution augmentation & Reference & 78.67 & 79.77 & 0.00 \\
+    Resolution augmentation & $\times 2$ & 78.73 & 79.78 & -0.07 \\
+    Resolution augmentation & $\times 4$ & 78.04 & 78.62 & 0.63 \\
+    Resolution augmentation & $\times 8$ & 74.80 & 75.02 & 3.87 \\
+    \bottomrule
+  \end{tabular}
+\end{table*}

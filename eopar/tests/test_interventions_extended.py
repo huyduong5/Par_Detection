@@ -81,16 +81,8 @@ class TestInterventionsExtended(unittest.TestCase):
         self.path.write_text(json.dumps({'Hat':'head'}))
         with self.assertRaises(ValueError): self.data()
 
-    def test_unverified_geometry_is_excluded_from_supervision(self):
+    def test_legacy_unbound_geometry_rejected(self):
         manifest=Path(self.tmp.name)/'geometry.json'
-        manifest.write_text(json.dumps({'0':[]}))
-        ds=InterventionDataset(Images(),self.path,size=64,split='val',geometry_manifest=manifest)
-        for i in (0,1):
-            sample=ds[i]
-            self.assertFalse(sample['geometry_verified'])
-            for key in ('vis_valid','intact_mask','rank_weights'):
-                self.assertEqual(float(sample[key].sum()),0.)
         manifest.write_text(json.dumps({'0':list(REGIONS)}))
-        ds=InterventionDataset(Images(),self.path,size=64,split='val',geometry_manifest=manifest)
-        self.assertTrue(ds[0]['geometry_verified'])
-        self.assertGreater(float(ds[0]['vis_valid'].sum()),0.)
+        with self.assertRaises(ValueError):
+            InterventionDataset(Images(),self.path,size=64,split='val',geometry_manifest=manifest)
