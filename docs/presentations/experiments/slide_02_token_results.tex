@@ -1,0 +1,41 @@
+% Standalone slide for Overleaf. Compile with pdfLaTeX or XeLaTeX.
+% For an existing deck, copy the frame and load booktabs in the preamble.
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{booktabs}
+\definecolor{navy}{HTML}{153B59}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{frametitle}{fg=white,bg=navy}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamersize{text margin left=7mm,text margin right=7mm}
+\begin{document}
+% MSP60K original: aq_visibility/output/eval_json/{C0,C1,C2,C3,C3_MS}_test.json
+% MSP60K x8: historical_test.csv, seed 42, in experiments/par_publication_report/outputs/v1/tables/
+% PA-100K and PETA: server_snapshots/par_clean_20261118/results/test_metrics.csv, official subset.
+\begin{frame}{Attribute recognition across five model variants}
+\centering\small
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}lr rr r rr rr@{}}
+\toprule
+ & & \multicolumn{2}{c}{\textbf{MSP60K orig.}} & \textbf{MSP60K} &
+ \multicolumn{2}{c}{\textbf{PA-100K}} & \multicolumn{2}{c}{\textbf{PETA}}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-5}\cmidrule(lr){6-7}\cmidrule(l){8-9}
+Model & Tokens & mA & F1 & mA ($\times8$) & mA & F1 & mA & F1\\
+\midrule
+C0 & 32 & 77.51 & 78.39 & 59.43 & --- & --- & --- & ---\\
+C1 & 32 & 76.74 & 78.19 & --- & --- & --- & --- & ---\\
+C2 & 32 & 80.12 & 78.50 & --- & --- & --- & --- & ---\\
+C3 & 32 & 80.24 & 79.88 & \textbf{62.10} & \textbf{75.18} & 74.57 & 76.17 & 70.27\\
+C3\_MS & 160 & \textbf{81.05} & \textbf{80.46} & 58.17 & 74.45 & \textbf{74.65} & \textbf{76.23} & \textbf{71.52}\\
+\bottomrule
+\end{tabular}
+\par\medskip
+\begin{minipage}{0.95\linewidth}\footnotesize
+All scores are percentages. Bold marks the highest reported score per column.
+Dashes indicate unavailable results in the cited evaluations.\\[3pt]
+MSP60K original uses archived test scores (F1 from mean precision and recall).
+The $\times8$ column uses the resolution benchmark, seed 42.
+PA-100K and PETA report three-seed means and per-image F1.
+\end{minipage}
+\end{frame}
+\end{document}

@@ -1,0 +1,55 @@
+% Single slide. Compile with pdfLaTeX or XeLaTeX on Overleaf.
+% To insert into a Beamer deck, load TikZ and arrows.meta in the preamble
+% and copy the frame below. Coordinates are in centimeters.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=5mm,text margin right=5mm}
+\definecolor{navy}{HTML}{153B59}
+\definecolor{teal}{HTML}{17665E}
+\setbeamercolor{frametitle}{fg=white,bg=navy}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\begin{document}
+
+\begin{frame}{From Cross-Mamba to Multiscale Queries}
+\centering
+\begin{tikzpicture}[
+  model/.style={draw=navy!46,fill=blue!5,rounded corners=3pt,
+    text=navy,align=center,text width=2.83cm,minimum height=1.65cm,
+    inner sep=4pt,font=\small},
+  extra/.style={model,draw=teal!65,fill=teal!7,text=teal},
+  patharrow/.style={-{Stealth[length=1.8mm]},thick,draw=navy},
+  labeltext/.style={anchor=west,font=\footnotesize\bfseries,text=navy}
+]
+  \node[labeltext] at (-1.55,1.42) {Model variants on MSP60K};
+  \node[model] (base) at (0,0)
+    {\textbf{C0}\\Cross-Mamba fusion\\Mean pooling + MLP};
+  \node[model] (queries) at (3.73,0)
+    {\textbf{C2}\\57 attribute queries\\attend to 32 tokens};
+  \node[model] (vis) at (7.46,0)
+    {\textbf{C3}\\Add a visibility head\\during training};
+  \node[extra] (multi) at (11.19,0)
+    {\textbf{C3\_MS}\\Add 128 tokens from\\an intermediate stage};
+  \foreach \a/\b in {base/queries,queries/vis,vis/multi}
+    \draw[patharrow] (\a.east)--(\b.west);
+
+  \node[extra,text width=3.14cm,minimum height=1.13cm] (aug) at (0,-2.20)
+    {\textbf{C1}\\Region erasing at training};
+  \draw[patharrow,dashed,draw=teal] (base.south)--(aug.north);
+
+  \draw[navy!45] (6.04,-1.04) -- (6.04,-1.22)
+    -- (12.61,-1.22) -- (12.61,-1.04);
+  \node[text=navy,align=center,font=\small] at (9.33,-2.00)
+    {\textbf{Token-count comparison}\\
+     C3: 32 final-stage tokens\\
+     C3\_MS: $32+128=160$ visual tokens};
+\end{tikzpicture}
+\end{frame}
+
+% Suggested transition:
+% The previous diagram introduced image-text fusion. Here we follow the
+% implemented variants. C1 tests region erasing with the baseline network.
+% C2 introduces attribute queries, and C3 adds visibility supervision.
+% C3_MS gives each query access to 128 additional visual tokens.
+\end{document}

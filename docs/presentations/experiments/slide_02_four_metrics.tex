@@ -1,0 +1,36 @@
+% Standalone slide for Overleaf. Compile with pdfLaTeX or XeLaTeX.
+% For an existing deck, copy the frame and load booktabs in the preamble.
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{booktabs}
+\definecolor{navy}{HTML}{153B59}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{frametitle}{fg=white,bg=navy}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamersize{text margin left=7mm,text margin right=7mm}
+\begin{document}
+% Source: aq_visibility/output/eval_json/{C0,C1,C2,C3,C3_MS}_test.json
+\begin{frame}{MSP60K results across five model variants}
+\centering
+\textbf{Original test crops}\quad 23,822 images\quad 57 attributes
+\par\bigskip
+\setlength{\tabcolsep}{9pt}
+\renewcommand{\arraystretch}{1.32}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{mA} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-score}\\
+\midrule
+C0 & 77.51 & 70.05 & 88.98 & 78.39 \\
+C1 & 76.74 & 69.77 & 88.93 & 78.19 \\
+C2 & 80.12 & 69.33 & \textbf{90.47} & 78.50 \\
+C3 & 80.24 & 71.84 & 89.95 & 79.88 \\
+C3\_MS & \textbf{81.05} & \textbf{72.47} & 90.43 & \textbf{80.46} \\
+\bottomrule
+\end{tabular}
+\par\bigskip
+\begin{minipage}{0.91\linewidth}\footnotesize
+All values are percentages. Bold marks the highest score in each column.
+The archived evaluator computes mA as mean balanced accuracy over attributes.
+Precision and recall are averaged over images. F1 is the harmonic mean of those two averages.
+\end{minipage}
+\end{frame}
+\end{document}

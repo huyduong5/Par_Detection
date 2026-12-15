@@ -31,3 +31,9 @@ __pycache__/
 .env
 *.log
 .DS_Store
+
+# Presentation sources and the final defense deck live in docs/presentations.
+!/docs/presentations/semina_final.pdf
+/docs/presentations/archive/
+/docs/figures/test1.jpg
+!/docs/figures/cross_mambapar_architecture.jpg

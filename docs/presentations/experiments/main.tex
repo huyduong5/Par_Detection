@@ -1,0 +1,160 @@
+% Overleaf: select XeLaTeX and compile main.tex. All diagrams are native TikZ.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{fontspec}
+\IfFontExistsTF{TeX Gyre Heros}{\setsansfont{TeX Gyre Heros}}{\setsansfont{DejaVu Sans}}
+\usepackage{tikz,booktabs,array}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{ink}{HTML}{123855}
+\definecolor{sea}{HTML}{176E68}
+\definecolor{ice}{HTML}{E5F1FB}
+\definecolor{mint}{HTML}{DCEFE9}
+\setbeamercolor{normal text}{fg=ink,bg=white}
+\setbeamercolor{frametitle}{bg=ink,fg=white}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=7mm,text margin right=7mm}
+\tikzset{box/.style={fill=ice,rounded corners=2pt,align=center,minimum height=1cm,inner sep=3pt,font=\small,text=ink},
+txt/.style={box,fill=mint,text=sea},head/.style={box,fill=ink,text=white},
+arr/.style={-{Stealth[length=1.8mm]},thick,draw=ink}}
+\newcommand{\unit}[6]{\node[#1,text width=#5cm] (#2) at (#3,#4) {#6};}
+\newcommand{\point}[2]{\par\medskip{\color{sea}\bfseries #1}\enspace #2\par}
+\newcommand{\sources}[1]{\vfill{\tiny\color{ink!70}Source: #1\par}}
+\begin{document}
+
+% FILE: 00_experiment_map
+\begin{frame}{From pooled fusion to multiscale attribute queries}
+\textbf{Which change does each experiment test?}\par\medskip
+\begin{tabular}{@{}llp{7.5cm}@{}}
+\toprule Experiment & Visual tokens & Change under study\\\midrule
+C0 & 32 & Cross-Mamba fusion and a pooled prediction head\\
+C1 & 32 & Region occlusion during baseline training\\
+C2 & 32 & One text-initialized query per attribute\\
+C3 & 32 & Auxiliary visibility supervision\\
+C3\_MS & 160 & Additional tokens from an intermediate visual stage\\\bottomrule
+\end{tabular}
+\point{Architecture comparison}{C3 and C3\_MS form the 32-versus-160 pair. C0 and C2 already differ in how they read the same 32 tokens.}
+\sources{AQ Visibility experiment protocol and checkpoint registry.}
+\end{frame}
+
+% FILE: 01_C0_baseline
+\begin{frame}{C0: Cross-Mamba fusion baseline}
+\centering
+\begin{tikzpicture}
+\unit{box}{img}{0}{2}{2.5}{VMamba-Small\\32 visual tokens}
+\unit{txt}{attr}{0}{0.5}{2.5}{Text Mamba\\57 attribute vectors}
+\unit{box}{sca}{3.65}{2}{2.6}{Spatial cross-attention\\image queries text}
+\unit{txt}{global}{3.65}{0}{2.6}{Global text vector\\repeat 32 times}
+\unit{box}{cross}{7.25}{1}{2.5}{Cross-Mamba\\two SSM streams\\one shared gate}
+\unit{head}{out}{10.75}{1}{2.5}{Concatenate streams\\mean over tokens\\MLP: 57 logits}
+\draw[arr](img)--(sca);\draw[arr](attr.east)--(sca.south west);
+\draw[arr](sca.east)--(cross.north west);\draw[arr](global.east)--(cross.south west);\draw[arr](cross)--(out);
+\end{tikzpicture}
+\point{Inside the fusion block}{Each stream scans its sequence in one direction. A gate computed from both streams modulates their outputs before residual addition.}
+\point{Training}{Weighted binary cross-entropy (BCE) + asymmetric loss (ASL).}
+\sources{Original model: climp\_par.py, cross\_mamba.py and vision\_encoder.py in \_my\_model\_8/model.}
+\end{frame}
+
+% FILE: 02_C1_occlusion
+\begin{frame}{C1: Region occlusion during baseline training}
+\centering
+\begin{tikzpicture}
+\unit{box}{a}{0}{1}{2.0}{Training crop}
+\unit{txt}{b}{3.15}{1}{2.8}{With probability 0.5,\\erase one body band}
+\unit{box}{c}{6.88}{1}{2.8}{C0 encoders and\\Cross-Mamba fusion}
+\unit{head}{d}{10.43}{1}{2.4}{Pooled MLP\\57 logits}
+\draw[arr](a)--(b);\draw[arr](b)--(c);\draw[arr](c)--(d);
+\end{tikzpicture}
+\point{Augmentation}{Randomly choose the head, upper body, lower body or shoes. Set the corresponding band to zero in the normalized image tensor.}
+\point{Supervision}{Use the original attribute labels and the C0 classification loss.}
+\point{Inference}{Evaluate the C0 network on the test crop with the evaluation transform.}
+\sources{train\_c0\_c1.py, dataset/occ\_aug.py and c1\_base\_occaug.yaml.}
+\end{frame}
+
+% FILE: 03_C2_attribute_queries
+\begin{frame}{C2: One query per attribute}
+\centering
+\begin{tikzpicture}
+\unit{box}{v}{0}{2}{3.3}{32 text-conditioned\\visual tokens (keys and values)}
+\unit{txt}{t}{0}{0}{3.3}{Attribute name and prompt\\$q_a^{(0)}=e_a+d_a$}
+\unit{box}{dec}{4.65}{1}{3.05}{Query decoder\\2 cross-attention blocks\\8 heads per block}
+\unit{head}{out}{9.17}{1}{3.35}{Shared MLP\\one logit per query\\57 attribute logits}
+\draw[arr](v.east)--(dec.north west);\draw[arr](t.east)--(dec.south west);\draw[arr](dec)--(out);
+\end{tikzpicture}
+\point{Query initialization}{The learned query $e_a$ receives the text offset $d_a=E(S+\mathrm{name}_a)-E(S)$, where $+$ inside $E$ denotes token concatenation.}
+\point{Prediction path}{Query features feed the shared MLP directly. The forward pass also computes Cross-Mamba outputs; the query head reads the visual tokens shown above.}
+\sources{aq\_visibility/model/climp\_par.py and attribute\_query\_decoder.py; C2 preset.}
+\end{frame}
+
+% FILE: 04_C3_visibility
+\begin{frame}{C3: Visibility supervision for attribute queries}
+\centering
+\begin{tikzpicture}
+\unit{box}{a}{0}{2}{2.6}{Reference crop}
+\unit{txt}{b}{0}{0}{2.6}{Occluded crop}
+\unit{box}{c}{4.05}{1}{3.1}{Shared image/text encoders\\32 tokens and 57 queries}
+\unit{head}{d}{8.98}{2}{3.65}{Reference query features\\attribute head $\rightarrow$ logits}
+\unit{txt}{e}{8.98}{0}{3.65}{Occluded query features\\visibility head $\rightarrow v_a$}
+\draw[arr](a.east)--(c.north west);\draw[arr](b.east)--(c.south west);\draw[arr](c.north east)--(d.west);\draw[arr](c.south east)--(e.west);
+\end{tikzpicture}
+\[
+\mathcal L=\mathcal L_{\rm attr}+0.5\,\mathcal L_{\rm vis},\qquad
+\mathcal L_{\rm vis}=\frac{\sum M\,\mathrm{BCE}(v,t)}{\sum M}.
+\]
+\small The training mask $M$ selects valid visibility targets. An empty mask contributes zero. At inference, a single crop provides the attribute predictions.
+\sources{C3 paired-training protocol; aq\_visibility/train/train.py and losses/climpar\_loss.py.}
+\end{frame}
+
+% FILE: 05_C3_MS_multiscale
+\begin{frame}{C3\_MS: Add intermediate visual tokens}
+\centering
+\begin{tikzpicture}
+\unit{box}{a}{0}{2}{2.7}{Final visual stage\\pool to $8\times4$}
+\unit{box}{b}{0}{0}{2.7}{Intermediate stage\\pool to $16\times8$}
+\unit{box}{c}{3.7}{2}{2.7}{Text-conditioned tokens\\$32\times768$}
+\unit{txt}{d}{3.7}{0}{2.7}{Normalize and project\\$128\times768$}
+\unit{box}{e}{7.2}{1}{2.35}{Add a learned\\scale embedding\\to each stream}
+\unit{head}{f}{10.65}{1}{2.65}{Concatenate tokens\\$160\times768$\\query decoder}
+\draw[arr](a)--(c);\draw[arr](b)--(d);\draw[arr](c.east)--(e.north west);\draw[arr](d.east)--(e.south west);\draw[arr](e)--(f);
+\end{tikzpicture}
+\point{What changes?}{Each of the 57 queries attends to 160 spatial tokens. The decoder still returns 57 vectors and the shared classification head still produces 57 logits.}
+\point{Historical MSP60K run}{The C3 visibility head and its loss weight of 0.5 carry over.}
+\sources{aq\_visibility/model/multiscale.py and climp\_par.py; saved C3\_MS checkpoint configuration.}
+\end{frame}
+
+% FILE: 06_token_comparison
+\begin{frame}{Controlled comparison: 32 versus 160 tokens}
+\centering
+\begin{tabular}{@{}p{3.55cm}p{4.3cm}p{4.55cm}@{}}
+\toprule & \textbf{Single scale (C3)} & \textbf{Multiscale (C3\_MS)}\\\midrule
+Keys and values & 32 final-stage tokens & 32 final + 128 intermediate\\
+Attention per head & $A\times32$ & $A\times160$\\
+Decoder and head & 2 blocks, shared MLP & 2 blocks, shared MLP\\
+Test output & $A$ attribute probabilities & $A$ attribute probabilities\\\bottomrule
+\end{tabular}
+\point{Clean benchmark}{Train each model separately on PA-100K ($A=26$) and PETA ($A=35$). The trainer initializes common parameters identically, freezes the visibility head and optimizes masked weighted BCE + ASL.}
+\point{Historical MSP60K comparison}{Both variants have $A=57$ and use auxiliary visibility supervision. Compare their checkpoints within the same seed.}
+\sources{experiments/par\_clean\_benchmark/train.py; MSP60K checkpoint registry and historical test table.}
+\end{frame}
+
+% FILE: 07_comparison_results
+\begin{frame}{Where do the extra tokens help?}
+\textbf{Clean test sets} \hfill {\small Mean over three training seeds}\par\smallskip
+\centering
+\begin{tabular}{lrrrr}
+\toprule & \multicolumn{2}{c}{mA (\%)} & \multicolumn{2}{c}{Mean instance F1 (\%)}\\
+Dataset & 32 tokens & 160 tokens & 32 tokens & 160 tokens\\\midrule
+PA-100K & 75.18 & 74.45 & 74.57 & 74.65\\
+PETA & 76.17 & 76.23 & 70.27 & 71.52\\\bottomrule
+\end{tabular}
+\par\medskip\raggedright\textbf{MSP60K test} \hfill {\small Original crops and bicubic downsampling by $8\times$}\par\smallskip
+\centering
+\begin{tabular}{lrrrr}
+\toprule & \multicolumn{2}{c}{Original mA (\%)} & \multicolumn{2}{c}{$8\times$ mA (\%)}\\
+Training seed & 32 tokens & 160 tokens & 32 tokens & 160 tokens\\\midrule
+42 & 80.23 & 81.06 & 62.10 & 58.17\\
+43 & 80.40 & 80.72 & 61.40 & 59.39\\\bottomrule
+\end{tabular}
+\par\medskip\small On MSP60K, multiscale tokens raised mA on original crops at both seeds.\\ At $8\times$ downsampling, mA fell by 3.93 and 2.01 percentage points.
+\sources{Official test\_metrics.csv, clean benchmark snapshot; historical\_test.csv, MSP60K evaluation.}
+\end{frame}
+\end{document}

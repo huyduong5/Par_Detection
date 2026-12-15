@@ -1,0 +1,101 @@
+% Overleaf: select XeLaTeX. Copy individual frames into a Beamer deck as needed.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{booktabs,array}
+\definecolor{navy}{HTML}{123855}
+\setbeamercolor{frametitle}{bg=navy,fg=white}
+\setbeamerfont{frametitle}{series=\bfseries}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=6mm,text margin right=6mm}
+\begin{document}
+
+% Source: aq_visibility/output/eval_json/{C0,C1,C2,C3,C3_MS}_test.json
+\begin{frame}{MSP60K: attribute recognition by model}
+\centering\small\renewcommand{\arraystretch}{1.32}
+\begin{tabular}{@{}llrrrrr@{}}\toprule
+Model & Experiment & mA & Elem. acc. & Prec. & Recall & F1 \\ \midrule
+C0 & Pooled fusion & 77.51 & 91.95 & 70.05 & 88.98 & 78.39 \\
+C1 & Region erasing & 76.74 & 91.89 & 69.77 & 88.93 & 78.19 \\
+C2 & Attribute queries & 80.12 & 91.72 & 69.33 & 90.47 & 78.50 \\
+C3 & Visibility head & 80.24 & 92.48 & 71.84 & 89.95 & 79.88 \\
+C3\_MS & Multiscale queries & 81.05 & 92.66 & 72.47 & 90.43 & 80.46 \\
+\bottomrule\end{tabular}\par\medskip
+\begin{minipage}{0.94\linewidth}\footnotesize Original test crops, 23,822 images, 57 attributes. All scores are percentages. The archived evaluator averages balanced accuracy across attributes (mA) and counts correct binary decisions for element accuracy. Precision and recall are image means. F1 is their harmonic mean.\end{minipage}
+\end{frame}
+% Source: aq_visibility/output/eval_json/{C3,C3_MS}_test.json
+\begin{frame}{MSP60K: recognition and visibility under occlusion}
+\centering\small\renewcommand{\arraystretch}{1.32}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+Model & Occ. mA & Prec. & Recall & F1 & Vis. MAE & Vis. acc. \\ \midrule
+C3 & 74.44 & 60.51 & 88.78 & 71.97 & 0.0085 & 99.96 \\
+C3\_MS & 69.98 & 61.84 & 81.61 & 70.36 & 0.0106 & 99.79 \\
+\bottomrule\end{tabular}\par\medskip
+\begin{minipage}{0.94\linewidth}\footnotesize Occluded test subset. Recognition scores and visibility accuracy are percentages. Visibility MAE is mean absolute error on valid visibility targets (0--1 scale, lower is better). These targets describe evidence visibility.\end{minipage}
+\end{frame}
+% Source: server_snapshots/par_clean_20261118/results/test_metrics.csv (official subset)
+\begin{frame}{PA-100K: 32 versus 160 visual tokens}
+\centering\small\renewcommand{\arraystretch}{1.32}
+\begin{tabular}{@{}lrr@{}}\toprule
+Metric & C3 (32 tokens) & C3\_MS (160 tokens) \\ \midrule
+Mean attribute accuracy & $75.18 \pm 0.32$ & $74.45 \pm 0.59$ \\
+Instance accuracy (Jaccard) & $61.61 \pm 1.58$ & $61.65 \pm 1.59$ \\
+Instance precision & $67.86 \pm 1.86$ & $67.85 \pm 2.35$ \\
+Instance recall & $84.80 \pm 0.59$ & $85.12 \pm 0.93$ \\
+Mean instance F1 & $74.57 \pm 1.20$ & $74.65 \pm 1.12$ \\
+Macro average precision & $56.48 \pm 1.12$ & $55.83 \pm 0.37$ \\
+\bottomrule\end{tabular}\par\medskip
+\begin{minipage}{0.94\linewidth}\footnotesize Official test split, 10,000 images, 26 attributes. Scores are percentages, reported as mean $\pm$ sample standard deviation over training seeds 42, 43 and 44. Instance F1 is calculated per image, then averaged.\end{minipage}
+\end{frame}
+% Source: server_snapshots/par_clean_20261118/results/test_metrics.csv (official subset)
+\begin{frame}{PETA: 32 versus 160 visual tokens}
+\centering\small\renewcommand{\arraystretch}{1.32}
+\begin{tabular}{@{}lrr@{}}\toprule
+Metric & C3 (32 tokens) & C3\_MS (160 tokens) \\ \midrule
+Mean attribute accuracy & $76.17 \pm 0.38$ & $76.23 \pm 0.51$ \\
+Instance accuracy (Jaccard) & $56.32 \pm 1.09$ & $57.91 \pm 0.63$ \\
+Instance precision & $61.96 \pm 1.30$ & $64.04 \pm 0.88$ \\
+Instance recall & $83.43 \pm 0.41$ & $83.19 \pm 0.55$ \\
+Mean instance F1 & $70.27 \pm 0.78$ & $71.52 \pm 0.54$ \\
+Macro average precision & $61.09 \pm 0.72$ & $62.99 \pm 0.15$ \\
+\bottomrule\end{tabular}\par\medskip
+\begin{minipage}{0.94\linewidth}\footnotesize Official test split, 7,600 images, 35 attributes. Scores are percentages, reported as mean $\pm$ sample standard deviation over training seeds 42, 43 and 44. Instance F1 is calculated per image, then averaged.\end{minipage}
+\end{frame}
+% Source: experiments/par_publication_report/outputs/v1/tables/historical_test.csv
+\begin{frame}{MSP60K: architecture sensitivity to downsampling}
+\centering\small\renewcommand{\arraystretch}{1.32}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+Model & Seed & Original & $\times2$ & $\times4$ & $\times8$ & $\Delta_{8-1}$ \\ \midrule
+C0 & 42 & 77.51 & 75.66 & 69.51 & 59.43 & -18.07 \\
+C3 & 42 & 80.23 & 78.20 & 71.79 & 62.10 & -18.13 \\
+C3\_MS & 42 & 81.06 & 74.62 & 64.41 & 58.17 & -22.89 \\
+C3 & 43 & 80.40 & 78.25 & 71.75 & 61.40 & -19.01 \\
+C3\_MS & 43 & 80.72 & 73.70 & 65.67 & 59.39 & -21.33 \\
+\bottomrule\end{tabular}\par\medskip
+\begin{minipage}{0.94\linewidth}\footnotesize Test mA (\%) on the same 23,822 image IDs. Each scale is a bicubic reduction per dimension followed by resizing back to the original size. The last column gives the change from original to $\times8$ in percentage points. Rows use the common resolution evaluator with $p>0.5$.\end{minipage}
+\end{frame}
+% Source: experiments/par_robustness_paper/evidence/msp60k/predictions/test/{clean,mixed}/*.json
+\begin{frame}{MSP60K: training with mixed resolutions}
+\centering\small\renewcommand{\arraystretch}{1.32}
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Test scale & Ref. mA & Mixed mA & $\Delta$ mA & Ref. F1 & Mixed F1 \\ \midrule
+Original & 78.43 & 78.67 & +0.24 & 79.81 & 79.77 \\
+$\times2$ & 73.24 & 78.73 & +5.50 & 74.89 & 79.78 \\
+$\times4$ & 67.42 & 78.04 & +10.62 & 66.73 & 78.62 \\
+$\times8$ & 60.02 & 74.80 & +14.78 & 59.47 & 75.02 \\
+\bottomrule\end{tabular}\par\medskip
+\begin{minipage}{0.94\linewidth}\footnotesize Both checkpoints use C3\_MS, seed 42 and classification loss. Ref. training uses reference crops. Mixed training samples factors 1, 2, 4 and 8. Scores are test percentages, F1 is the mean per image, and $\Delta$ mA is mixed minus reference in percentage points.\end{minipage}
+\end{frame}
+% Source: experiments/par_publication_report/outputs/v1/cases/{case_predictions.csv,case_index.csv}
+\begin{frame}{Use case: one pedestrian at four resolutions}
+\centering\small\renewcommand{\arraystretch}{1.32}
+\begin{tabular}{@{}lclrrrr@{}}\toprule
+Attribute & GT & Training & Original & $\times2$ & $\times4$ & $\times8$ \\ \midrule
+Mask & 1 & Reference & 0.981 & 0.473$^{*}$ & 0.041$^{*}$ & 0.287$^{*}$ \\
+Mask & 1 & Mixed & 0.959 & 0.929 & 0.742 & 0.849 \\
+Hat & 0 & Reference & 0.001 & 0.007 & 0.007 & 0.798$^{*}$ \\
+Hat & 0 & Mixed & 0.001 & 0.003 & 0.001 & 0.207 \\
+Long sleeves & 1 & Reference & 0.828 & 0.201$^{*}$ & 0.262$^{*}$ & 0.285$^{*}$ \\
+Long sleeves & 1 & Mixed & 0.717 & 0.716 & 0.685 & 0.709 \\
+\bottomrule\end{tabular}\par\medskip
+\begin{minipage}{0.94\linewidth}\footnotesize MSP60K validation crop \texttt{part0\_03\_00169\_005.jpg}, $91\times170$ pixels. Cells show observed attribute probabilities. GT is the binary ground truth. A star marks an incorrect decision at $p>0.5$. At $\times8$, reference training misses the mask and predicts a hat; mixed training classifies both correctly.\end{minipage}
+\end{frame}
+\end{document}

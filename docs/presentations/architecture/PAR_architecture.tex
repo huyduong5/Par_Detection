@@ -1,0 +1,103 @@
+% Overleaf: upload this file as main.tex and compile with XeLaTeX.
+% Both slides are self-contained TikZ diagrams in 16:9 format.
+% To export slide 1 as a vector graphic for PowerPoint, run:
+% pdftocairo -f 1 -l 1 -svg PAR_architecture.pdf architecture.svg
+% In PowerPoint, choose Insert > Pictures and select the SVG.
+%
+% Source: aq_visibility/model/{climp_par,vision_encoder,multiscale,
+% attribute_query_decoder,text_encoder}.py. The diagram traces the
+% classification logits of the multiscale attribute-query model.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{fontspec}
+\IfFontExistsTF{TeX Gyre Heros}{\setsansfont{TeX Gyre Heros}}{\setsansfont{DejaVu Sans}}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{navy}{HTML}{103A60}
+\definecolor{bluefill}{HTML}{E1EFFA}
+\definecolor{teal}{HTML}{11685E}
+\definecolor{greenfill}{HTML}{E0F2EE}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{frametitle}{bg=navy,fg=white}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamercolor{normal text}{fg=navy,bg=white}
+\setbeamersize{text margin left=5mm,text margin right=5mm}
+\tikzset{
+  block/.style={rounded corners=2pt,fill=bluefill,align=center,
+    minimum height=10mm,inner sep=3pt,font=\small,text=navy},
+  lang/.style={block,fill=greenfill,text=teal},
+  result/.style={block,fill=navy,text=white},
+  link/.style={-{Stealth[length=2mm]},draw=navy,thick},
+  textlink/.style={link,draw=teal},
+  caption/.style={font=\scriptsize,align=center,text=navy}
+}
+\begin{document}
+
+\begin{frame}{Multiscale architecture for pedestrian attribute recognition}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  % Visual branch. Tensor shapes refer to a single image.
+  \node[block,text width=1.7cm] (rgb) at (0,3.0)
+    {RGB crop\\$3\!\times\!448\!\times\!448$};
+  \node[block,text width=1.8cm] (vm) at (2.55,3.0) {VMamba\\Small};
+  \node[block,text width=2.4cm] (mid) at (5.8,4.0)
+    {Intermediate stage\\pool $16\!\times\!8$};
+  \node[block,text width=2.4cm] (last) at (5.8,2.0)
+    {Final stage\\pool $8\!\times\!4$};
+  \node[block,text width=2.1cm] (sca) at (8.85,2.0)
+    {Spatial\\cross-attention};
+  \node[block,text width=2.55cm] (cat) at (12.0,3.2)
+    {Concatenate tokens\\$160\!\times\!768$};
+  \draw[link] (rgb)--(vm);
+  \draw[link] (vm.east) -- ++(.30,0) |- (mid.west);
+  \draw[link] (vm.east) -- ++(.30,0) |- (last.west);
+  \draw[link] (last)--(sca);
+  \draw[link] (mid.east) -| node[pos=.40,above,caption]{128 tokens} (cat.north);
+  \draw[link] (sca.east) -| node[pos=.37,below,caption]{32 tokens} (cat.south west);
+  % Text branch. The embedding difference conditions the visual tokens and initializes the query.
+  \node[lang,text width=1.7cm] (names) at (0,.0) {Attribute names\\+ prompt};
+  \node[lang,text width=1.8cm] (lm) at (2.55,.0) {Mamba text\\encoder};
+  \node[lang,text width=2.4cm] (d) at (5.8,.0) {Embedding\\difference\\$d_a$};
+  \node[lang,text width=2.1cm] (q) at (8.85,.0)
+    {Query\\$q_a^{(0)}=e_a+d_a$};
+  \node[result,text width=2.55cm] (dec) at (12.0,.0)
+    {Query decoder\\+ shared MLP};
+  \draw[textlink] (names)--(lm);
+  \draw[textlink] (lm)--(d);
+  \draw[textlink] (d)--(q);
+  \draw[textlink] (d.north) -- ++(0,.54) -| (sca.south);
+  \draw[textlink] (q)--(dec);
+  \draw[link] (cat.south)--(dec.north);
+  \node[caption,below=4mm of dec] (out) {$A$ logits $\to$ sigmoid $\to$ $A$ probabilities};
+  \draw[link] (dec)--(out);
+\end{tikzpicture}
+
+\vspace{2mm}
+\small Each attribute has one query. MSP60K uses $A=57$ queries.
+\end{frame}
+
+\begin{frame}{How does an attribute query read 160 visual tokens?}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[lang,text width=3.2cm] (query) at (0,2.5)
+    {\textbf{Attribute queries}\\$Q$: $A$ vectors of\\768 dimensions};
+  \node[block,text width=3.2cm] (tokens) at (0,.5)
+    {\textbf{Visual tokens}\\$K,V$: 32 final-stage tokens\\+ 128 detail tokens};
+  \node[block,text width=3.4cm] (att) at (4.55,1.5)
+    {\textbf{Cross-attention}\\8 heads, 96 dimensions\\per head\\Residual connections + FFN};
+  \node[result,text width=2.7cm] (head) at (8.65,1.5)
+    {\textbf{Shared MLP}\\768 features $\to$ 1 logit\\per query};
+  \draw[textlink] (query.east) -- (att.north west);
+  \draw[link] (tokens.east) -- (att.south west);
+  \draw[link] (att)--(head);
+  \node[caption,below=2mm of att] {Two successive decoder blocks};
+\end{tikzpicture}
+\vspace{2mm}
+\[
+  H_h=\operatorname{softmax}_{\text{visual tokens}}
+  \!\left(\frac{Q_hK_h^{\mathsf T}}{\sqrt{96}}\right)V_h,
+  \qquad p_a=\sigma\!\left(\operatorname{MLP}(h_a)\right).
+\]
+\small Each row of the $A\times160$ attention matrix shows how one attribute query\\
+weights the 160 visual tokens.
+\end{frame}
+\end{document}

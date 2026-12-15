@@ -1,0 +1,36 @@
+% Standalone slide for Overleaf. Compile with pdfLaTeX or XeLaTeX.
+% For an existing deck, copy the frame and load booktabs in the preamble.
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage{booktabs}
+\definecolor{navy}{HTML}{153B59}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{frametitle}{fg=white,bg=navy}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamersize{text margin left=7mm,text margin right=7mm}
+\begin{document}
+% Source: server_snapshots/par_clean_20261118/results/test_metrics.csv (official subset).
+% Arithmetic means across training seeds 42, 43 and 44.
+\begin{frame}{PA-100K and PETA: single-scale vs. multiscale queries}
+\centering
+\textbf{Official test sets}\quad Three-seed means (\%)
+\par\bigskip
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.35}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Dataset & Model & Tokens & mA & Precision & Recall & F1-score\\
+\midrule
+PA-100K & C3 & 32 & \textbf{75.18} & \textbf{67.86} & 84.80 & 74.57 \\
+ & C3\_MS & 160 & 74.45 & 67.85 & \textbf{85.12} & \textbf{74.65} \\
+\midrule
+PETA & C3 & 32 & 76.17 & 61.96 & \textbf{83.43} & 70.27 \\
+ & C3\_MS & 160 & \textbf{76.23} & \textbf{64.04} & 83.19 & \textbf{71.52} \\
+\bottomrule
+\end{tabular}
+\par\bigskip
+\begin{minipage}{0.92\linewidth}\footnotesize
+PA-100K: 10,000 test images, 26 attributes. PETA: 7,600 test images, 35 attributes (partition 0).
+Bold marks the higher mean within each dataset. Precision, recall and F1 are computed per image and then averaged.
+\end{minipage}
+\end{frame}
+\end{document}

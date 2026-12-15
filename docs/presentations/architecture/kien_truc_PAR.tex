@@ -1,0 +1,104 @@
+% Overleaf: tải riêng tệp này vào Blank Project, đặt làm Main document,
+% chọn compiler XeLaTeX rồi Recompile. Không cần ảnh hay tệp phụ.
+% Hai trang PDF 16:9. Để lấy sơ đồ vector cho PowerPoint:
+% pdftocairo -f 1 -l 1 -svg kien_truc_PAR.pdf kien_truc_PAR.svg
+% Trong PowerPoint: Insert > Pictures, chọn tệp SVG.
+%
+% Nguồn: aq_visibility/model/{climp_par,vision_encoder,multiscale,
+% attribute_query_decoder,text_encoder}.py. Sơ đồ theo đường tạo logits
+% của mô hình attribute-query đa tỉ lệ. Cross-Mamba được gọi trong forward
+% nhưng kết quả của nó không đi vào các logits này.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage{fontspec}
+\IfFontExistsTF{TeX Gyre Heros}{\setsansfont{TeX Gyre Heros}}{\setsansfont{DejaVu Sans}}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\definecolor{navy}{HTML}{103A60}
+\definecolor{bluefill}{HTML}{E1EFFA}
+\definecolor{teal}{HTML}{11685E}
+\definecolor{greenfill}{HTML}{E0F2EE}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{frametitle}{bg=navy,fg=white}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamercolor{normal text}{fg=navy,bg=white}
+\setbeamersize{text margin left=5mm,text margin right=5mm}
+\tikzset{
+  block/.style={rounded corners=2pt,fill=bluefill,align=center,
+    minimum height=10mm,inner sep=3pt,font=\small,text=navy},
+  lang/.style={block,fill=greenfill,text=teal},
+  result/.style={block,fill=navy,text=white},
+  link/.style={-{Stealth[length=2mm]},draw=navy,thick},
+  textlink/.style={link,draw=teal},
+  caption/.style={font=\scriptsize,align=center,text=navy}
+}
+\begin{document}
+
+\begin{frame}{Kiến trúc nhận diện thuộc tính người đi bộ}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  % Luồng ảnh. Kích thước tensor được ghi cho một ảnh, bỏ trục batch.
+  \node[block,text width=1.7cm] (rgb) at (0,3.0)
+    {Ảnh RGB\\$3\!\times\!448\!\times\!448$};
+  \node[block,text width=1.8cm] (vm) at (2.55,3.0) {VMamba\\Small};
+  \node[block,text width=2.4cm] (mid) at (5.8,4.0)
+    {Tầng trung gian\\pool $16\!\times\!8$};
+  \node[block,text width=2.4cm] (last) at (5.8,2.0)
+    {Tầng cuối\\pool $8\!\times\!4$};
+  \node[block,text width=2.1cm] (sca) at (8.85,2.0)
+    {Spatial\\cross-attention};
+  \node[block,text width=2.55cm] (cat) at (12.0,3.2)
+    {Ghép hai tỉ lệ\\$160\!\times\!768$};
+  \draw[link] (rgb)--(vm);
+  \draw[link] (vm.east) -- ++(.30,0) |- (mid.west);
+  \draw[link] (vm.east) -- ++(.30,0) |- (last.west);
+  \draw[link] (last)--(sca);
+  \draw[link] (mid.east) -| node[pos=.40,above,caption]{128 token} (cat.north);
+  \draw[link] (sca.east) -| node[pos=.37,below,caption]{32 token} (cat.south west);
+  % Luồng tên thuộc tính. d_a vừa điều kiện hóa ảnh, vừa khởi tạo query.
+  \node[lang,text width=1.7cm] (names) at (0,.0) {Tên thuộc tính\\+ prompt};
+  \node[lang,text width=1.8cm] (lm) at (2.55,.0) {Mamba\\văn bản};
+  \node[lang,text width=2.4cm] (d) at (5.8,.0) {Hiệu embedding\\$d_a$};
+  \node[lang,text width=2.1cm] (q) at (8.85,.0)
+    {Truy vấn\\$q_a^{(0)}=e_a+d_a$};
+  \node[result,text width=2.55cm] (dec) at (12.0,.0)
+    {Query decoder\\+ MLP dùng chung};
+  \draw[textlink] (names)--(lm);
+  \draw[textlink] (lm)--(d);
+  \draw[textlink] (d)--(q);
+  \draw[textlink] (d.north) -- ++(0,.54) -| (sca.south);
+  \draw[textlink] (q)--(dec);
+  \draw[link] (cat.south)--(dec.north);
+  \node[caption,below=4mm of dec] (out) {$A$ logits $\to$ sigmoid $\to$ $A$ xác suất};
+  \draw[link] (dec)--(out);
+\end{tikzpicture}
+
+\vspace{2mm}
+\small Một truy vấn cho mỗi thuộc tính. Trên MSP60K, $A=57$.
+\end{frame}
+
+\begin{frame}{Một truy vấn đọc 160 token ảnh như thế nào?}
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+  \node[lang,text width=3.2cm] (query) at (0,2.5)
+    {\textbf{Truy vấn thuộc tính}\\$Q$: $A$ vector, mỗi vector 768 chiều};
+  \node[block,text width=3.2cm] (tokens) at (0,.5)
+    {\textbf{Token thị giác}\\$K,V$: 32 token chính\\+ 128 token chi tiết};
+  \node[block,text width=3.4cm] (att) at (4.55,1.5)
+    {\textbf{Cross-attention}\\8 head, 96 chiều/head\\Residual + FFN};
+  \node[result,text width=2.7cm] (head) at (8.65,1.5)
+    {\textbf{MLP dùng chung}\\768 chiều $\to$ 1 logit\\cho từng truy vấn};
+  \draw[textlink] (query.east) -- (att.north west);
+  \draw[link] (tokens.east) -- (att.south west);
+  \draw[link] (att)--(head);
+  \node[caption,below=2mm of att] {Lặp toàn bộ block 2 lần};
+\end{tikzpicture}
+\vspace{2mm}
+\[
+  H_h=\operatorname{softmax}_{\text{token ảnh}}
+  \!\left(\frac{Q_hK_h^{\mathsf T}}{\sqrt{96}}\right)V_h,
+  \qquad p_a=\sigma\!\left(\operatorname{MLP}(h_a)\right).
+\]
+\small Mỗi hàng của ma trận attention $A\times160$ cho biết một thuộc tính\\
+phân bổ trọng số lên các vị trí ảnh như thế nào.
+\end{frame}
+\end{document}

@@ -36,3 +36,14 @@ benchmark entry points are described in
 
 Generated predictions, checkpoint weights and reports live in local output
 directories. Checkpoints bind to their original source hashes for resume.
+
+## Manuscript and presentations
+
+- [Defense slides (PDF)](docs/presentations/semina_final.pdf)
+- [Architecture diagrams in English](docs/presentations/architecture/PAR_architecture.tex)
+  and [Vietnamese](docs/presentations/architecture/kien_truc_PAR.tex)
+- [Experiment slides and result tables](docs/presentations/experiments/).
+  Each TeX file is a standalone Beamer document. Open the desired file as
+  the main document in Overleaf and select XeLaTeX.
+- [Cross-Mamba architecture figure](docs/figures/cross_mambapar_architecture.jpg)
+- [Manuscript sources and build instructions](manuscript/README.md)
